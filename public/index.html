@@ -1721,7 +1721,7 @@ td input[type="date"]{min-width:132px}
     <div class="panel srv-only" id="sqlBox">
       <div class="row spread"><h3>Base de datos SQL</h3><span class="det" id="sqlMeta"></span></div>
       <div class="facts" id="sqlFacts"></div>
-      <div class="row"><a class="btn sm" href="api/sql/descargar" download style="text-decoration:none">Descargar copia de la base (.db)</a><span class="det">Se abre con DB Browser for SQLite. No incluye contraseñas ni tareas privadas.</span></div>
+      <div class="row" id="sqlDescargarFila"><a class="btn sm" href="api/sql/descargar" download style="text-decoration:none">Descargar copia de la base (.db)</a><span class="det">Se abre con DB Browser for SQLite. No incluye contraseñas ni tareas privadas.</span></div>
       <details id="sqlVistasBox"><summary class="det" style="cursor:pointer;font-weight:600;color:var(--accent)">Tablas para Excel o Power BI (descarga CSV)</summary><div class="tlist" id="sqlVistas" style="margin-top:8px"></div></details>
       <form id="fSql" autocomplete="off" style="display:flex;flex-direction:column;gap:8px">
         <div class="field"><label for="sqlTxt">Consulta SQL (solo lectura)</label><textarea id="sqlTxt" rows="3" spellcheck="false" style="font-family:var(--f-mono);font-size:13px">SELECT responsable, COUNT(*) AS por_devolver
@@ -2046,6 +2046,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     if(Date.now() - sqlPedida > 60000){ sqlPedida = Date.now(); ACC.srv.sqlInfo().then(r => { sqlInfo = r; renderSqlInfo(); }).catch(() => {}); }
     if(!sqlInfo) return;
     const I = sqlInfo, NOM = {opps:"OPP", observaciones:"Observaciones", personal:"Personal", produccion:"Producción", auditorias:"Auditorías", usuarios:"Usuarios", config:"Configuración", fdv:"FDV (archivo)", posventa:"Posventa (archivo)", acuerdos:"Acuerdos (archivo)"};
+    if($("#sqlDescargarFila")) $("#sqlDescargarFila").hidden = !!I.nube;
     $("#sqlMeta").textContent = `${I.motor} · ${kb(I.tamano)}${I.respaldos[0] ? " · último respaldo: " + I.respaldos[0].archivo.replace(/^intramet-|\.db$/g, "") : ""}`;
     $("#sqlFacts").innerHTML = I.colecciones.map(c => `<span class="fact"><b>${c.filas}</b>${esc(NOM[c.nombre] || c.nombre)}</span>`).join("");
     if(!document.activeElement?.closest("#sqlVistas")) $("#sqlVistas").innerHTML = I.vistas.map(v => `<div class="tk"><span class="tk-auto">SQL</span><div class="tk-b"><b style="font-family:var(--f-mono)">${esc(v.nombre)}</b><div class="meta">${v.filas} filas · ${esc(v.columnas.join(", "))}</div></div><div class="actions"><a class="btn sm" href="api/sql/vista/${encodeURIComponent(v.nombre)}" download style="text-decoration:none">Descargar CSV</a><button class="btn sm" data-sqlver="${esc(v.nombre)}">Ver</button></div></div>`).join("");

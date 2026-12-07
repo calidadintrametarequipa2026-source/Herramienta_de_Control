@@ -5,11 +5,14 @@ Aplicación web de Intramet enfocada en **Calidad** y su vínculo con **Producci
 | Pestaña | Qué tiene |
 |---|---|
 | Panel | Indicadores y alertas de Calidad y Producción |
+| Reunión del mes | Quién tuvo más observaciones, quién retiene el Check List tras la salida, citados a la reunión, Pareto y PDF para imprimir |
 | Mi trabajo | Tus tareas y recordatorios, y la revisión semanal con el asistente IA |
 | Producción | Programa de planta, etapas, hitos y responsables |
-| Calidad | Entrega de Check List y PDI por OPP, llegada y salida del chasis |
-| Observaciones · Calidad | Observaciones, responsables y plazos de subsanación |
-| Auditorías · Calidad | Auditorías realizadas y negativas a ser auditados |
+| Check List y PDI | Entrega de Check List y PDI por OPP |
+| Chasis | Entrada y salida del chasis, días en planta, días hasta entregar el Check List y alertas rojas |
+| Observaciones | Observaciones, responsables, plazos de subsanación, 6M, 5 porqués y acción correctiva |
+| Herramientas | Pareto, Ishikawa (6M) con 5 porqués y tablero PDCA |
+| Auditorías | Auditorías realizadas y negativas a ser auditados |
 | Personal | Qué OPP trabajó cada persona |
 | Firma de pago | A quién firmar según la devolución de sus Check List y PDI |
 | Usuarios | Solo administradores: accesos, solicitudes, direcciones y base de datos SQL |
@@ -22,9 +25,13 @@ El código es tuyo: puedes modificarlo, instalarlo en la red de la empresa o pub
 
 | Archivo | Para qué sirve |
 |---|---|
-| `server.js` | El servidor. Muestra la página, controla usuarios y permisos, guarda los datos en SQL y conecta el asistente IA. |
+| `app.js` | El servidor: controla usuarios y permisos, guarda los datos en SQL y conecta el asistente IA. Lo usan esta PC y Vercel. |
+| `server.js` | Enciende `app.js` en esta PC (`npm start`). |
+| `api/index.js`, `vercel.json` | Lo que usa Vercel para publicar la página en internet. |
+| `lib/store.js` | Conexión con la base: el archivo de esta PC o Turso en la nube. |
+| `scripts/subir-datos-a-turso.js` | Copia una sola vez los datos de esta PC a Turso (`npm run subir-datos`). |
 | `public/index.html` | La página completa (diseño, pestañas, cálculos y reglas). |
-| `public/claude-runtime.js` | Conecta la página con el servidor y avisa los cambios en tiempo real. |
+| `public/claude-runtime.js` | Conecta la página con el servidor y trae los cambios de los demás cada pocos segundos. |
 | `public/manifest.webmanifest`, `public/sw.js`, `public/icon-*.png` | Lo que convierte la página en app instalable en el celular. |
 | `data/intramet.db` | **Tus datos**, en SQL (SQLite). Se crea solo la primera vez que enciendes el servidor. |
 | `data/db.json` | Datos iniciales. Solo se leen la primera vez, para llenar la base SQL. Después ya no se usan. |
@@ -197,15 +204,47 @@ Solo entran los equipos que tú autorices en Tailscale, y además cada persona n
 
 En todos los casos, la PC del servidor debe estar **encendida** y con `npm start` funcionando. Si quieres que esté disponible siempre sin una PC encendida, usa un servicio en la nube (sección 9).
 
-## 9. Publicar en un servicio en la nube (opcional)
+## 9. Publicar en internet: Vercel + Turso (gratis, funciona con la laptop apagada)
 
-Cualquier servicio que ejecute Node.js 22 o superior sirve (Render, Railway, un VPS, un servidor Windows de la empresa). Estos servicios dan la dirección con https.
+- **Vercel** muestra la página y atiende al servidor (`api/index.js`).
+- **Turso** guarda los datos en la nube: es SQLite, el mismo SQL y las mismas vistas que en esta PC.
 
-- Comando de inicio: `npm start`
-- Variables de entorno: las mismas del archivo `.env`
-- **Importante:** los datos viven en `data/intramet.db`. El servicio debe tener **disco persistente**. Si no lo tiene (como los planes gratuitos de Render), los datos se borran en cada reinicio. Pon `DB_FILE` apuntando al disco persistente que te dé el servicio, por ejemplo `DB_FILE=/var/data/intramet.db`.
+Los dos tienen plan gratuito. La página revisa los cambios de los demás cada 15 segundos (y al volver a la pestaña).
 
-Para guardar tu código con historial de cambios, súbelo a un repositorio privado de GitHub. El archivo `.gitignore` ya evita subir `.env` (tu clave y tu contraseña) y la base de datos.
+**A. Crear la base en Turso (una vez)**
+
+1. Entra a https://turso.tech y crea una cuenta (puedes usar tu cuenta de GitHub).
+2. Crea una base de datos (**Create Database**). Nombre: `intramet`. Región: la más cercana (por ejemplo, *AWS us-east-1*).
+3. Copia la **URL** de la base (empieza con `libsql://`).
+4. Crea una clave: **Create Token** (o *Generate Token*) → sin vencimiento, permiso de lectura y escritura. Cópiala.
+
+**B. Pasar tus datos de esta PC a Turso (una vez)**
+
+1. En el archivo `.env` de esta PC escribe:
+   ```
+   TURSO_DATABASE_URL=libsql://intramet-....turso.io
+   TURSO_AUTH_TOKEN=la-clave-que-copiaste
+   ```
+2. En la terminal: `npm run subir-datos`. Copia OPP, observaciones, personal, usuarios (con sus contraseñas cifradas) y tareas. Tus datos de esta PC no se tocan.
+
+Desde ese momento, si enciendes `npm start` con esas dos líneas en `.env`, esta PC también trabaja sobre la base de internet. Para volver a la base de la PC, borra las dos líneas.
+
+**C. Publicar en Vercel**
+
+1. En https://vercel.com/new → **Import Git Repository** → elige `Herramienta_de_Control` → **Import**. (No uses "Clone": crea otro repositorio.)
+2. **Framework Preset:** *Other*. No cambies nada más.
+3. En **Environment Variables** agrega `TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN` (los mismos del paso B). Si usas el asistente, también `ANTHROPIC_API_KEY`.
+4. **Deploy**. Vercel te da una dirección como `https://herramienta-de-control.vercel.app`. Ponla también como `PUBLIC_URL` en las variables de Vercel (para los enlaces de invitación) y vuelve a publicar (**Redeploy**).
+
+Cada vez que subes cambios a GitHub (Push origin en GitHub Desktop), Vercel publica la nueva versión solo.
+
+**Importante**
+
+- Nunca subas `.env` a GitHub: tiene la clave de tu base. El `.gitignore` ya lo evita.
+- Respaldo en la nube: menú de tu usuario → **Descargar respaldo de los datos** (archivo JSON). Hazlo cada semana.
+- En internet no existe "Descargar copia de la base (.db)"; usa las tablas en CSV o el respaldo.
+
+Para guardar tu código con historial de cambios, súbelo a GitHub. El archivo `.gitignore` ya evita subir `.env` (tu clave y tu contraseña), la base de datos y `data/db.json`.
 
 ## Cambiar cosas
 

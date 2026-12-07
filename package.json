@@ -1,18 +1,20 @@
 {
   "name": "intramet-calidad",
-  "version": "2.0.0",
-  "description": "Intramet · Operaciones de planta: producción, Check List y PDI, auditorías, FDV, posventa, personal, tareas y asistente IA. Datos en SQL (SQLite) y app instalable en el celular.",
+  "version": "3.0.0",
+  "description": "Intramet · Calidad: Check List y PDI, chasis, observaciones, herramientas de calidad, auditorías, personal y asistente IA. Funciona en esta PC (SQLite) o en internet (Vercel + Turso).",
   "main": "server.js",
   "private": true,
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "subir-datos": "node scripts/subir-datos-a-turso.js"
   },
   "engines": {
     "node": ">=22.13"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.133.0",
+    "@libsql/client": "0.18.0",
     "dotenv": "16.4.7",
-    "express": "4.21.2"
+    "express": "4.22.3"
   }
 }

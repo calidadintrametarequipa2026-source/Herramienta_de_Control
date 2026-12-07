@@ -198,25 +198,48 @@
   function emit(col) {
     (subs[col] || []).forEach(s => { try { s.next(snapshotOf(col)); } catch (e) { console.error(e); } });
   }
+  // Al abrir la página se cargan todos los datos (api/datos). Después se pregunta cada pocos segundos
+  // qué cambió (api/cambios), y también al volver a la pestaña y justo después de cada cambio propio.
+  // Así funciona igual en esta PC y en la nube (Vercel), donde no se puede dejar una conexión abierta.
+  let version = 0, intervalo = 15000, revisando = false, otraVez = false, timer = null;
+  async function cargarTodo() {
+    const d = await req("GET", "api/datos");
+    Object.keys(cache).forEach(k => delete cache[k]);
+    Object.assign(cache, d.datos);
+    version = d.v; intervalo = d.intervalo || intervalo; ready = true;
+    Object.keys(subs).forEach(emit);
+  }
+  async function revisar() {
+    if (!ready) return;
+    if (revisando) { otraVez = true; return; }
+    revisando = true;
+    try {
+      const r = await req("GET", "api/cambios?desde=" + version);
+      if (r.recargar) await cargarTodo();
+      else {
+        const cols = new Set();
+        (r.cambios || []).forEach(({ col, id, data }) => { cache[col] = cache[col] || {}; if (data === null) delete cache[col][id]; else cache[col][id] = data; cols.add(col); });
+        version = r.v; cols.forEach(emit);
+      }
+    } catch (e) { /* sin conexión: se vuelve a intentar en la próxima revisión */ }
+    revisando = false;
+    if (otraVez) { otraVez = false; revisar(); }
+  }
+  function programar() { clearTimeout(timer); timer = setTimeout(async () => { if (!document.hidden) await revisar(); programar(); }, intervalo); }
   function connect() {
     if (connected) return;
     connected = true;
-    const es = new EventSource("api/stream");
-    es.addEventListener("snapshot", e => {
-      const d = JSON.parse(e.data);
-      Object.keys(cache).forEach(k => delete cache[k]);
-      Object.assign(cache, d);
-      ready = true;
-      Object.keys(subs).forEach(emit);
+    const intentar = n => cargarTodo().then(programar).catch(err => {
+      if (n < 3) return setTimeout(() => intentar(n + 1), 2000 * (n + 1));
+      Object.values(subs).flat().forEach(s => { try { s.error && s.error(err); } catch (e) {} });
     });
-    es.addEventListener("change", e => {
-      const { col, id, data } = JSON.parse(e.data);
-      cache[col] = cache[col] || {};
-      if (data === null) delete cache[col][id]; else cache[col][id] = data;
-      emit(col);
-    });
-    // EventSource se reconecta solo si se corta la red.
+    intentar(0);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) revisar(); });
+    window.addEventListener("focus", () => revisar());
+    window.addEventListener("online", () => revisar());
   }
+  // Tras guardar, se piden los cambios al instante para que la pantalla se actualice sin esperar.
+  const yRevisar = p => p.then(r => { revisar(); return r; });
 
   const db = {
     collection(col) {
@@ -232,13 +255,13 @@
           const base = `api/db/${enc(col)}/${enc(id)}`;
           return {
             id, path: col + "/" + id,
-            set: d => req("PUT", base, d).then(() => {}),
-            update: d => req("PATCH", base, d).then(() => {}),
-            delete: () => req("DELETE", base).then(() => {}),
+            set: d => yRevisar(req("PUT", base, d)).then(() => {}),
+            update: d => yRevisar(req("PATCH", base, d)).then(() => {}),
+            delete: () => yRevisar(req("DELETE", base)).then(() => {}),
             get: async () => { const d = cache[col]?.[id]; return { id, exists: !!d, data: () => d }; },
           };
         },
-        add: async d => { const r = await req("POST", `api/db/${enc(col)}`, d); return db.collection(col).doc(r.id); },
+        add: async d => { const r = await yRevisar(req("POST", `api/db/${enc(col)}`, d)); return db.collection(col).doc(r.id); },
         get: async () => snapshotOf(col),
       };
     },
