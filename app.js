@@ -64,10 +64,12 @@ const VISTAS_VER = crypto.createHash("sha1").update(JSON.stringify(VISTAS)).dige
 
 const qPut = "INSERT INTO documentos (coleccion, id, datos, actualizado) VALUES (?, ?, ?, datetime('now','localtime')) ON CONFLICT (coleccion, id) DO UPDATE SET datos = excluded.datos, actualizado = excluded.actualizado";
 const qPutPriv = "INSERT INTO privados (usuario, coleccion, id, datos, actualizado) VALUES (?, ?, ?, ?, datetime('now','localtime')) ON CONFLICT (usuario, coleccion, id) DO UPDATE SET datos = excluded.datos, actualizado = excluded.actualizado";
-const qCred = "INSERT INTO credenciales (usuario, hash, salt, token_enlace) VALUES (?, ?, ?, ?) ON CONFLICT (usuario) DO UPDATE SET hash = excluded.hash, salt = excluded.salt, token_enlace = excluded.token_enlace";
+const qCred = "INSERT INTO credenciales (usuario, hash, salt, token_enlace, clave_temp) VALUES (?, ?, ?, ?, ?) ON CONFLICT (usuario) DO UPDATE SET hash = excluded.hash, salt = excluded.salt, token_enlace = excluded.token_enlace, clave_temp = excluded.clave_temp";
+const credArgs = (id, d) => [id, d.hash || null, d.salt || null, d.invToken || null, d.claveTemp || null];
 const qCambio = "INSERT INTO cambios (coleccion, id, usuario) VALUES (?, ?, ?)";
 // Las contraseñas (cifradas) y los códigos de enlace van en la tabla "credenciales", nunca junto a los datos.
-const SECRETOS = ["hash", "salt", "invToken"];
+// claveTemp: la contraseña que el administrador asignó, visible solo para administradores hasta que la persona ponga la suya.
+const SECRETOS = ["hash", "salt", "invToken", "claveTemp"];
 const sinSecretos = u => { const r = { ...u }; SECRETOS.forEach(k => delete r[k]); return r; };
 
 /* ---------- arranque (una vez por servidor) ---------- */
@@ -75,6 +77,9 @@ let inicio = null;
 const iniciar = () => inicio ||= (async () => {
   if (errorConfig) throw errorConfig;
   await store.script(ESQUEMA);
+  // Columna nueva (versión 3.1): contraseña temporal asignada por el administrador.
+  if (!(await store.all("SELECT name FROM pragma_table_info('credenciales')")).some(c => c.name === "clave_temp"))
+    await store.run("ALTER TABLE credenciales ADD COLUMN clave_temp TEXT");
   const ver = await store.get("SELECT v FROM meta WHERE k = 'vistas'");
   if (ver?.v !== VISTAS_VER) {
     await store.script(Object.entries(VISTAS).map(([n, q]) => `DROP VIEW IF EXISTS ${n}; CREATE VIEW ${n} AS ${q};`).join("\n"));
@@ -89,7 +94,7 @@ const iniciar = () => inicio ||= (async () => {
   }
   // Datos antiguos: si algún usuario aún trae la contraseña dentro, se pasa a "credenciales".
   const viejos = (await store.all("SELECT id, datos FROM documentos WHERE coleccion = 'usuarios'")).map(r => [r.id, JSON.parse(r.datos)]).filter(([, u]) => SECRETOS.some(k => k in u));
-  if (viejos.length) await store.batch(viejos.flatMap(([id, u]) => [[qCred, [id, u.hash || null, u.salt || null, u.invToken || null]], [qPut, ["usuarios", id, JSON.stringify(sinSecretos(u))]]]));
+  if (viejos.length) await store.batch(viejos.flatMap(([id, u]) => [[qCred, credArgs(id, u)], [qPut, ["usuarios", id, JSON.stringify(sinSecretos(u))]]]));
   // Si .env trae ADMIN_EMAIL y ADMIN_PASSWORD y aún no hay administrador, se crea.
   if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
     const us = await usuarios();
@@ -121,8 +126,12 @@ async function getDoc(col, id) {
   const r = await store.get("SELECT datos FROM documentos WHERE coleccion = ? AND id = ?", [col, id]);
   return r ? JSON.parse(r.datos) : undefined;
 }
-const conCred = r => { const u = JSON.parse(r.datos); if (r.hash) { u.hash = r.hash; u.salt = r.salt; } if (r.token_enlace) u.invToken = r.token_enlace; return u; };
-const SEL_USU = "SELECT d.id, d.datos, c.hash, c.salt, c.token_enlace FROM documentos d LEFT JOIN credenciales c ON c.usuario = d.id WHERE d.coleccion = 'usuarios'";
+const conCred = r => { const u = JSON.parse(r.datos); if (r.hash) { u.hash = r.hash; u.salt = r.salt; } if (r.token_enlace) u.invToken = r.token_enlace; if (r.clave_temp) u.claveTemp = r.clave_temp; return u; };
+const SEL_USU = "SELECT d.id, d.datos, c.hash, c.salt, c.token_enlace, c.clave_temp FROM documentos d LEFT JOIN credenciales c ON c.usuario = d.id WHERE d.coleccion = 'usuarios'";
+// Cuando la persona pone su propia contraseña, la temporal deja de existir.
+const conClavePropia = (u, clave) => { const r = { ...u, ...hashClave(String(clave)) }; delete r.claveTemp; delete r.cambiarClave; delete r.recupera; return r; };
+// Contraseña temporal fácil de dictar: sin letras que se confunden (l, 1, o, 0).
+const claveTemporal = () => { const abc = "abcdefghjkmnpqrstuvwxyz23456789"; return "Intramet-" + Array.from(crypto.randomBytes(6), b => abc[b % abc.length]).join(""); };
 async function usuarios() { const m = {}; (await store.all(SEL_USU)).forEach(r => { m[r.id] = conCred(r); }); return m; }
 async function usuario(id) { const r = await store.get(SEL_USU + " AND d.id = ?", [id]); return r ? conCred(r) : undefined; }
 
@@ -134,7 +143,7 @@ async function guardar(col, id, d) {
     stmts.push(["DELETE FROM documentos WHERE coleccion = ? AND id = ?", [col, id]]);
     if (col === "usuarios") stmts.push(["DELETE FROM credenciales WHERE usuario = ?", [id]], ["DELETE FROM sesiones WHERE usuario = ?", [id]], ["DELETE FROM privados WHERE usuario = ?", [id]]);
   } else if (col !== "usuarios") stmts.push([qPut, [col, id, JSON.stringify(d)]]);
-  else stmts.push([qPut, [col, id, JSON.stringify(sinSecretos(d))]], [qCred, [id, d.hash || null, d.salt || null, d.invToken || null]]);
+  else stmts.push([qPut, [col, id, JSON.stringify(sinSecretos(d))]], [qCred, credArgs(id, d)]);
   stmts.push([qCambio, [col, id, null]]);
   if (++escrituras % 50 === 0) stmts.push(["DELETE FROM cambios WHERE n < (SELECT MAX(n) FROM cambios) - 2000", []]);
   await store.batch(stmts);
@@ -172,7 +181,7 @@ async function sessionUser(req) {
   if (u.activo === false) return null;
   return { id: r.usuario, ...u };
 }
-const sessionInfo = u => ({ id: u.id, usuario: u.usuario, nombre: u.nombre, correo: u.correo || "", rol: u.rol, cargo: u.cargo || "", permisos: permisosDe(u) });
+const sessionInfo = u => ({ id: u.id, usuario: u.usuario, nombre: u.nombre, correo: u.correo || "", rol: u.rol, cargo: u.cargo || "", permisos: permisosDe(u), debeCambiar: !!u.cambiarClave });
 const cookieSesion = (req, valor, maxAge) => `sid=${valor}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${req.secure ? "; Secure" : ""}`;
 async function abrirSesion(req, res, uid) {
   const sid = crypto.randomBytes(32).toString("hex");
@@ -224,7 +233,7 @@ app.post("/api/configurar", h(async (req, res) => {
   if (String(clave || "").length < 8) return res.status(400).json({ message: "La contraseña del administrador debe tener al menos 8 caracteres." });
   const prev = Object.entries(us).find(([, u]) => u.correo === c || u.usuario === c);
   const id = prev ? prev[0] : idDeCorreo(c, us);
-  const u = { ...(prev ? prev[1] : {}), usuario: c, correo: c, nombre: String(nombre).trim(), rol: "Administrador", cargo: prev?.[1].cargo || "", permisos: allPerms("editar"), activo: true, estado: "activo", ...hashClave(String(clave)) };
+  const u = conClavePropia({ ...(prev ? prev[1] : {}), usuario: c, correo: c, nombre: String(nombre).trim(), rol: "Administrador", cargo: prev?.[1].cargo || "", permisos: allPerms("editar"), activo: true, estado: "activo" }, clave);
   delete u.invToken;
   await guardar("usuarios", id, u);
   await abrirSesion(req, res, id);
@@ -269,14 +278,48 @@ app.post("/api/invitacion/:token", h(async (req, res) => {
   if (!e) { n.c++; return res.status(404).json({ message: "Este enlace ya no es válido. Pide uno nuevo al administrador." }); }
   if (e[1].activo === false) return res.status(403).json({ message: "Tu acceso está bloqueado. Habla con el administrador." });
   if (String(req.body?.clave || "").length < 6) return res.status(400).json({ message: "La contraseña debe tener al menos 6 caracteres." });
-  const [id, u] = e;
-  Object.assign(u, hashClave(String(req.body.clave)), { estado: "activo", activado: new Date().toISOString() });
+  const [id, prev] = e;
+  const u = conClavePropia({ ...prev, estado: "activo", activado: new Date().toISOString() }, req.body.clave);
   delete u.invToken;
   intentos.delete(req.ip);
   await cerrarSesionesDe(id);
   await guardar("usuarios", id, u);
   await abrirSesion(req, res, id);
   res.json(sessionInfo({ id, ...u }));
+}));
+
+// "¿Olvidaste tu contraseña?": la persona deja su correo y el administrador ve el pedido en la pestaña Usuarios.
+// Siempre responde lo mismo, para no revelar qué correos están registrados.
+app.post("/api/olvide", h(async (req, res) => {
+  const n = limite(req, res); if (!n) return;
+  n.c++;
+  const c = String(req.body?.correo || "").trim().toLowerCase();
+  if (!CORREO_RE.test(c)) return res.status(400).json({ message: "Escribe tu correo." });
+  const e = Object.entries(await usuarios()).find(([, u]) => u.correo === c || u.usuario === c);
+  if (e && e[1].activo !== false && e[1].estado !== "solicitud") await guardar("usuarios", e[0], { ...e[1], recupera: new Date().toISOString() });
+  res.json({ ok: true });
+}));
+
+// Código de recuperación del administrador: si olvida su contraseña, entra con su correo y este código.
+// Se guarda cifrado y sirve una sola vez.
+const leerCodigo = async () => { const r = await store.get("SELECT v FROM meta WHERE k = 'codigo_admin'"); try { return r ? JSON.parse(r.v) : null; } catch (e) { return null; } };
+app.post("/api/recuperar-admin", h(async (req, res) => {
+  const n = limite(req, res); if (!n) return;
+  const { correo, codigo, nueva } = req.body || {}, c = String(correo || "").trim().toLowerCase();
+  const cod = String(codigo || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (String(nueva || "").length < 8) return res.status(400).json({ message: "La nueva contraseña debe tener al menos 8 caracteres." });
+  const guardado = await leerCodigo(), us = await usuarios();
+  const e = Object.entries(us).find(([, u]) => u.correo === c || u.usuario === c);
+  const valido = guardado && cod.length >= 12 && e && esAdmin(e[1]) && e[1].activo !== false &&
+    crypto.timingSafeEqual(Buffer.from(crypto.scryptSync(cod, guardado.salt, 64).toString("hex")), Buffer.from(guardado.hash));
+  if (!valido) { n.c++; return res.status(400).json({ message: "El correo o el código de recuperación no son correctos." }); }
+  const [id, u] = e;
+  await store.run("DELETE FROM meta WHERE k = 'codigo_admin'");
+  await cerrarSesionesDe(id);
+  await guardar("usuarios", id, conClavePropia(u, nueva));
+  intentos.delete(req.ip);
+  await abrirSesion(req, res, id);
+  res.json({ ok: true });
 }));
 
 app.post("/api/logout", h(async (req, res) => {
@@ -314,12 +357,14 @@ app.get("/api/red", (req, res) => {
   res.json({ puerto: PORT, nube: EN_NUBE, direcciones: nets.map(x => ({ ...x, url: `http://${x.ip}:${PORT}`, tipo: x.ip.startsWith("100.") ? "tailscale" : /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x.ip) ? "red local" : "pública" })), publica });
 });
 
+// Cambiar la propia contraseña. Si entró con una contraseña temporal del administrador, no hace falta la actual.
 app.post("/api/mi-clave", h(async (req, res) => {
   const { actual, nueva } = req.body || {};
-  if (!claveOk(req.user, actual)) return res.status(400).json({ message: "La contraseña actual no es correcta." });
+  if (!req.user.cambiarClave && !claveOk(req.user, actual)) return res.status(400).json({ message: "La contraseña actual no es correcta." });
   if (String(nueva || "").length < 6) return res.status(400).json({ message: "La nueva contraseña debe tener al menos 6 caracteres." });
   const u = await usuario(req.user.id);
-  await guardar("usuarios", req.user.id, { ...u, ...hashClave(String(nueva)) });
+  if (u.claveTemp && String(nueva) === u.claveTemp) return res.status(400).json({ message: "Elige una contraseña distinta a la que te dio el administrador." });
+  await guardar("usuarios", req.user.id, conClavePropia(u, nueva));
   res.status(204).end();
 }));
 
@@ -336,7 +381,7 @@ app.post("/api/usuarios", soloAdmin, h(async (req, res) => {
   const id = idDeCorreo(c, us), token = clave ? null : nuevoToken();
   await guardar("usuarios", id, { usuario: c, correo: c, nombre: String(nombre).trim(), dni: String(dni || "").trim(), telefono: String(telefono || "").trim(),
     rol: String(rol || ""), cargo: String(cargo || ""), permisos: { ...allPerms("ver"), ...(isObj(permisos) ? permisos : {}) }, activo: true, creado: new Date().toISOString().slice(0, 10),
-    ...(clave ? { estado: "activo", ...hashClave(String(clave)) } : { estado: "pendiente", invToken: token }) });
+    ...(clave ? { estado: "activo", ...hashClave(String(clave)), claveTemp: String(clave), cambiarClave: true } : { estado: "pendiente", invToken: token }) });
   res.status(201).json({ id, token });
 }));
 
@@ -349,13 +394,37 @@ app.post("/api/usuarios/:id/enlace", soloAdmin, h(async (req, res) => {
   res.json({ token: u.invToken });
 }));
 
+// El administrador da una contraseña nueva a una persona (la escribe o se genera sola) y la puede ver
+// hasta que esa persona la cambie por una propia. Cierra las sesiones abiertas de esa persona.
 app.post("/api/usuarios/:id/clave", soloAdmin, h(async (req, res) => {
   const u = await usuario(req.params.id);
   if (!u) return res.status(404).json({ message: "No existe ese usuario." });
-  if (String(req.body?.clave || "").length < 6) return res.status(400).json({ message: "La contraseña debe tener al menos 6 caracteres." });
+  if (req.params.id === req.user.id) return res.status(400).json({ message: "Para tu propia contraseña usa “Cambiar mi contraseña” en tu menú." });
+  const clave = req.body?.clave ? String(req.body.clave) : claveTemporal();
+  if (clave.length < 6) return res.status(400).json({ message: "La contraseña debe tener al menos 6 caracteres." });
+  const nuevo = { ...u, ...hashClave(clave), claveTemp: clave, cambiarClave: true, estado: u.estado === "pendiente" ? "activo" : u.estado };
+  delete nuevo.recupera; delete nuevo.invToken;
   await cerrarSesionesDe(req.params.id);
-  await guardar("usuarios", req.params.id, { ...u, ...hashClave(String(req.body.clave)) });
-  res.status(204).end();
+  await guardar("usuarios", req.params.id, nuevo);
+  res.json({ clave });
+}));
+
+// Contraseñas temporales que el administrador asignó y la persona aún no cambió (solo administradores).
+app.get("/api/usuarios-claves", soloAdmin, h(async (req, res) => {
+  const filas = await store.all("SELECT usuario, clave_temp FROM credenciales WHERE clave_temp IS NOT NULL");
+  res.set("Cache-Control", "no-store").json(Object.fromEntries(filas.map(r => [r.usuario, r.clave_temp])));
+}));
+
+// Código de recuperación del administrador: ver si existe y generar uno nuevo (se muestra una sola vez).
+app.get("/api/codigo-recuperacion", soloAdmin, h(async (req, res) => {
+  const g = await leerCodigo();
+  res.json({ existe: !!g, fecha: g?.fecha || null });
+}));
+app.post("/api/codigo-recuperacion", soloAdmin, h(async (req, res) => {
+  const abc = "ABCDEFGHJKMNPQRSTUVWXYZ23456789", raw = Array.from(crypto.randomBytes(12), b => abc[b % abc.length]).join("");
+  const salt = crypto.randomBytes(16).toString("hex"), hash = crypto.scryptSync(raw, salt, 64).toString("hex");
+  await store.run("INSERT INTO meta (k, v) VALUES ('codigo_admin', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", [JSON.stringify({ salt, hash, fecha: new Date().toISOString().slice(0, 10), por: req.user.id })]);
+  res.json({ codigo: raw.match(/.{4}/g).join("-") });
 }));
 
 /* ---------- datos para la página ----------
@@ -430,6 +499,8 @@ async function mergeUsuario(req, res, data) {
     correo, usuario: cur.correo && cur.usuario === cur.correo ? correo : cur.usuario, dni: String(data.dni ?? cur.dni ?? "").trim(), telefono: String(data.telefono ?? cur.telefono ?? "").trim(),
     permisos: { ...allPerms("ver"), ...(isObj(data.permisos) ? data.permisos : cur.permisos) }, activo: data.activo !== false,
     estado: cur.estado === "solicitud" && data.estado === "activo" ? "activo" : cur.estado };
+  // El administrador puede descartar un pedido de "¿Olvidaste tu contraseña?" (recupera: null).
+  if ("recupera" in data && !data.recupera) delete next.recupera;
   if (id === req.user.id && (next.permisos.usuarios !== "editar" || !next.activo)) { res.status(400).json({ message: "No puedes quitarte tu propio acceso de administrador." }); return null; }
   return next;
 }

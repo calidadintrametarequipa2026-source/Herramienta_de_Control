@@ -90,6 +90,7 @@
   window.INTRAMET_ACCESO = sesion.then(s => {
     if (!s) { inv ? showActivar(inv) : fetch("api/inicio").then(r => r.json()).then(i => i.configurar ? showConfigurar() : showLogin()).catch(() => showLogin()); return never; }
     if (inv) history.replaceState(null, "", location.pathname + location.search);
+    if (s.debeCambiar) showCambiarTemporal(s);
     return Object.assign(s, {
       recienActivado: recien, app,
       enlace: (id, nuevo) => req("POST", `api/usuarios/${enc(id)}/enlace`, { nuevo }),
@@ -101,6 +102,10 @@
       salir: async () => { await fetch("api/logout", { method: "POST" }); location.reload(); },
       crearUsuario: d => req("POST", "api/usuarios", d),
       claveDe: (id, clave) => req("POST", `api/usuarios/${enc(id)}/clave`, { clave }),
+      nuevaClave: id => req("POST", `api/usuarios/${enc(id)}/clave`, {}),
+      claves: () => req("GET", "api/usuarios-claves"),
+      codigoEstado: () => req("GET", "api/codigo-recuperacion"),
+      codigoNuevo: () => req("POST", "api/codigo-recuperacion", {}),
     });
   });
 
@@ -135,11 +140,56 @@
   async function showLogin(aviso) {
     const w = await dialogo("Iniciar sesión",
       (aviso ? `<div class="ok" style="font-size:13px;background:#e7f5ec;color:#1e7d4f;border-radius:6px;padding:8px 10px"></div>` : "") +
-      campo("Correo electrónico", 'name="usuario" type="text" inputmode="email" autocomplete="username" autocapitalize="none" placeholder="nombre@correo.com"') + campo("Contraseña", 'name="clave" type="password" autocomplete="current-password"'),
+      campo("Correo electrónico", 'name="usuario" type="text" inputmode="email" autocomplete="username" autocapitalize="none" placeholder="nombre@correo.com"') + campo("Contraseña", 'name="clave" type="password" autocomplete="current-password"') +
+      `<div style="text-align:right;margin-top:-6px"><button type="button" class="olv" style="${linkSt};font-size:13px">¿Olvidaste tu contraseña?</button></div>`,
       "Entrar", `¿No tienes cuenta? <button type="button" class="sol" style="${linkSt}">Solicitar acceso</button>`,
       async f => { try { await req("POST", "api/login", { usuario: f.usuario.value, clave: f.clave.value }); location.reload(); } catch (err) { f.clave.select(); throw err; } });
     if (aviso) w.querySelector(".ok").textContent = aviso;
     w.querySelector(".sol").onclick = () => { cerrar(w); showSolicitar(); };
+    w.querySelector(".olv").onclick = () => { const c = w.querySelector("input[name=usuario]").value; cerrar(w); showOlvide(c); };
+  }
+  // ¿Olvidaste tu contraseña? El pedido le llega al administrador, que te da una contraseña nueva.
+  async function showOlvide(correo) {
+    const w = await dialogo("Recuperar contraseña",
+      `<div style="font-size:14px;line-height:1.45">Escribe el correo con el que entras. El <b>administrador</b> recibirá tu pedido y te dará una <b>contraseña nueva</b> (en persona o por WhatsApp). Al entrar con ella, crearás la tuya.</div>` +
+      campo("Correo electrónico", 'name="correo" type="email" autocomplete="email" autocapitalize="none" placeholder="nombre@correo.com"'),
+      "Enviar pedido", `<button type="button" class="vol" style="${linkSt}">← Volver a iniciar sesión</button><br><br><button type="button" class="adm" style="${linkSt};font-weight:500">Soy el administrador: usar mi código de recuperación</button>`,
+      async f => {
+        await req("POST", "api/olvide", { correo: f.correo.value });
+        cerrar(w); showLogin("Pedido enviado. Cuando el administrador te dé tu contraseña nueva, entra con ella y crea la tuya.");
+      });
+    if (correo) w.querySelector("input[name=correo]").value = correo;
+    w.querySelector(".vol").onclick = () => { cerrar(w); showLogin(); };
+    w.querySelector(".adm").onclick = () => { const c = w.querySelector("input[name=correo]").value; cerrar(w); showRecuperarAdmin(c); };
+  }
+  // El administrador no tiene a quién pedirle la contraseña: usa el código de recuperación que guardó.
+  async function showRecuperarAdmin(correo) {
+    const w = await dialogo("Recuperar acceso de administrador",
+      `<div style="font-size:14px;line-height:1.45">Usa el <b>código de recuperación</b> que generaste en <i>Usuarios → Código de recuperación</i> (tiene la forma <b>XXXX-XXXX-XXXX</b>). Sirve una sola vez.</div>` +
+      campo("Tu correo de administrador", 'name="correo" type="email" autocomplete="username" autocapitalize="none"') +
+      campo("Código de recuperación", 'name="codigo" autocomplete="off" autocapitalize="characters" placeholder="XXXX-XXXX-XXXX" style="text-transform:uppercase;letter-spacing:.08em"') +
+      campo("Nueva contraseña (mínimo 8 caracteres)", 'name="clave" type="password" minlength="8" autocomplete="new-password"') + campo("Repite la contraseña", 'name="clave2" type="password" minlength="8" autocomplete="new-password"'),
+      "Cambiar contraseña y entrar", `<button type="button" class="vol" style="${linkSt}">← Volver a iniciar sesión</button>`,
+      async f => {
+        if (f.clave.value !== f.clave2.value) throw new Error("Las contraseñas no coinciden.");
+        await req("POST", "api/recuperar-admin", { correo: f.correo.value, codigo: f.codigo.value, nueva: f.clave.value });
+        location.reload();
+      });
+    if (correo) w.querySelector("input[name=correo]").value = correo;
+    w.querySelector(".vol").onclick = () => { cerrar(w); showLogin(); };
+  }
+  // Entró con una contraseña que le dio el administrador: debe crear la suya antes de seguir.
+  async function showCambiarTemporal(s) {
+    const w = await dialogo("Crea tu contraseña",
+      `<div style="font-size:14px;line-height:1.45">Hola <b class="nm"></b>. Entraste con una contraseña que te dio el administrador. <b>Crea ahora la tuya</b>: solo tú la conocerás.</div>` +
+      campo("Tu nueva contraseña", 'name="clave" type="password" minlength="6" autocomplete="new-password"') + campo("Repite la contraseña", 'name="clave2" type="password" minlength="6" autocomplete="new-password"'),
+      "Guardar mi contraseña", "Mínimo 6 caracteres. No la compartas con nadie.",
+      async f => {
+        if (f.clave.value !== f.clave2.value) throw new Error("Las contraseñas no coinciden.");
+        await req("POST", "api/mi-clave", { nueva: f.clave.value });
+        s.debeCambiar = false; cerrar(w);
+      });
+    w.querySelector(".nm").textContent = s.nombre || "";
   }
   async function showSolicitar() {
     const w = await dialogo("Solicitar acceso",

@@ -747,6 +747,11 @@ td input[type="date"]{min-width:132px}
 .pd-c .act{display:flex;gap:4px;justify-content:flex-end}
 .pd-more{font-size:12px;color:var(--muted);text-align:center}
 
+/* Contraseñas (solo administrador) */
+.clv{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.clv code{font:600 13px var(--f-mono);background:var(--sunken);border:1px solid var(--line);border-radius:6px;padding:3px 8px;letter-spacing:.04em}
+.clv-big{font:700 18px var(--f-mono);background:var(--surface);border:2px dashed var(--yellow);border-radius:8px;padding:6px 14px;letter-spacing:.06em;color:var(--fg)}
+
 /* Impresión de la reunión */
 .print-only{display:none}
 @media print{
@@ -1697,6 +1702,10 @@ td input[type="date"]{min-width:132px}
       <div class="row spread"><h3>Solicitudes de acceso</h3><span class="det">Personas que se registraron con su correo desde la pantalla de entrada</span></div>
       <div class="tlist" id="usSol"></div>
     </div>
+    <div class="panel srv-only" id="usRecBox" hidden>
+      <div class="row spread"><h3>Pedidos de contraseña nueva</h3><span class="det">Personas que pulsaron “¿Olvidaste tu contraseña?” en la pantalla de entrada</span></div>
+      <div class="tlist" id="usRec"></div>
+    </div>
     <div class="tablebox">
       <table style="min-width:1500px">
         <thead id="thUsers"></thead>
@@ -1712,6 +1721,12 @@ td input[type="date"]{min-width:132px}
       <h3>Antes de enviar los enlaces</h3>
       <p class="lead" style="margin:0" id="usShareTxt"></p>
       <form class="row" id="fBase" autocomplete="off"><div class="field" style="flex:1;min-width:240px"><label for="us-base">Enlace de esta página</label><input id="us-base" type="url"></div><button class="btn sm primary" style="align-self:flex-end">Guardar</button></form>
+    </div>
+    <div class="panel srv-only" id="usCodBox">
+      <div class="row spread"><h3>Código de recuperación del administrador</h3><span class="det" id="usCodEst"></span></div>
+      <p class="det" style="margin:0">Si olvidas <b>tu</b> contraseña de administrador: en la pantalla de entrada pulsa <b>“¿Olvidaste tu contraseña?”</b> → <b>“Soy el administrador”</b> y escribe este código. Sirve <b>una sola vez</b>. Guárdalo fuera de la página: anotado en papel o en las notas de tu celular.</p>
+      <div class="row"><button type="button" class="btn sm primary" id="btnCod">Generar código</button><span class="confirm" id="codConf" hidden>El código anterior dejará de servir. <button type="button" class="btn sm danger" id="codSi">Generar otro</button><button type="button" class="btn sm" id="codNo">No</button></span></div>
+      <div id="usCodOut" class="notice ok" hidden></div>
     </div>
     <div class="panel srv-only" id="redBox">
       <div class="row spread"><h3>Cómo entrar desde otros equipos</h3><span class="det">Direcciones de este servidor</span></div>
@@ -2011,6 +2026,85 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     $("#btnCopyMsg").onclick = () => copiar(msg, "Mensaje copiado");
     box.scrollIntoView({block:"nearest", behavior:"smooth"});
   }
+  /* Contraseñas que da el administrador: las ve solo él, hasta que la persona crea la suya. */
+  let CLAVES = {}, clavesPedidas = 0, pendingClave = null, codEst = null, codPedido = 0;
+  const verClave = new Set();
+  function pedirClaves(forzar){
+    if(ACC.modo !== "servidor" || !ACC.admin || !ACC.srv?.claves) return;
+    if(!forzar && Date.now() - clavesPedidas < 20000) return;
+    clavesPedidas = Date.now();
+    ACC.srv.claves().then(r => { const antes = JSON.stringify(CLAVES); CLAVES = r || {}; if(JSON.stringify(CLAVES) !== antes) renderUsers(); }).catch(() => {});
+  }
+  function mostrarClave(u, clave){
+    const box = $("#usLink"), tel = telWa(fichaDe(u).telefono || u.telefono);
+    const msg = `Hola ${u.nombre}, tu contraseña para entrar a Intramet es: ${clave}\nEntra en ${baseLink()} con tu correo ${u.correo || ""}. Al entrar te pedirá crear tu propia contraseña.`;
+    box.className = "notice ok"; box.hidden = false;
+    box.innerHTML = `<div style="display:flex;flex-direction:column;gap:8px"><b class="t"></b>
+      <div class="row"><code class="clv-big"></code><button class="btn sm" type="button" id="btnCopyClv">Copiar contraseña</button><button class="btn sm" type="button" id="btnCopyClvMsg">Copiar mensaje</button>${tel ? `<a class="btn sm" id="clvWa" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">Enviar por WhatsApp</a>` : ""}</div>
+      <span class="det">Dásela en persona o por WhatsApp. Al entrar con ella, deberá crear su propia contraseña; hasta entonces la verás en la columna <b>Contraseña</b> de la tabla.</span></div>`;
+    box.querySelector(".t").textContent = `Contraseña de ${u.nombre}${u.correo ? " · " + u.correo : ""}`;
+    box.querySelector(".clv-big").textContent = clave;
+    if(tel) $("#clvWa").href = `https://wa.me/${tel}?text=${encodeURIComponent(msg)}`;
+    const copiar = async (txt, ok) => { try{ await navigator.clipboard.writeText(txt); toast(ok); }catch(e){ toast(txt); } };
+    $("#btnCopyClv").onclick = () => copiar(clave, "Contraseña copiada");
+    $("#btnCopyClvMsg").onclick = () => copiar(msg, "Mensaje copiado");
+    box.scrollIntoView({block:"nearest", behavior:"smooth"});
+  }
+  async function darClave(u, btn){
+    if(btn) btn.disabled = true;
+    try{ const r = await ACC.srv.nuevaClave(u.id); CLAVES[u.id] = r.clave; verClave.add(u.id); pendingClave = null; mostrarClave(u, r.clave); toast(`Contraseña nueva para ${u.nombre}`); renderUsers(); }
+    catch(err){ fail(err, "la contraseña"); if(btn) btn.disabled = false; }
+  }
+  function celdaClave(u, me){
+    if(me) return '<span class="det">La tuya: usa “Cambiar mi contraseña” en tu menú</span>';
+    const c = CLAVES[u.id];
+    const ver = c ? `<div class="clv"><code>${verClave.has(u.id) ? esc(c) : "••••••••••"}</code><button class="btn sm" data-cver="${esc(u.id)}" title="${verClave.has(u.id) ? "Ocultar" : "Ver"} contraseña" aria-label="${verClave.has(u.id) ? "Ocultar" : "Ver"} contraseña">${verClave.has(u.id) ? "Ocultar" : "Ver"}</button><button class="btn sm" data-ccopy="${esc(u.id)}">Copiar</button></div><div class="det">Temporal: la cambiará al entrar</div>`
+      : u.estado === "pendiente" ? '<div class="det">Aún no tiene: activará su cuenta con su enlace</div>'
+      : '<div class="det">🔒 Propia, cifrada: nadie puede verla</div>';
+    const dar = pendingClave === u.id ? `<span class="confirm">¿Dar una nueva? La actual dejará de servir <button class="btn sm danger" data-cnewok="${esc(u.id)}">Sí</button><button class="btn sm" data-uno="1">No</button></span>`
+      : `<button class="btn sm" data-cnew="${esc(u.id)}">${c ? "Dar otra" : "Dar contraseña nueva"}</button>`;
+    return ver + `<div style="margin-top:4px">${dar}</div>`;
+  }
+  // Pedidos de "¿Olvidaste tu contraseña?"
+  function renderRecuperas(){
+    const box = $("#usRecBox"), L = S.usuarios.filter(u => u.recupera && u.estado !== "solicitud").sort((a, b) => String(b.recupera).localeCompare(String(a.recupera)));
+    box.hidden = ACC.modo !== "servidor" || !L.length;
+    $("#usRec").innerHTML = L.map(u => `<div class="tk c-venc"><span class="tk-auto">🔑</span>
+      <div class="tk-b"><b>${esc(u.nombre)}</b><div class="meta">${esc(u.correo || "")} · pidió una contraseña nueva el ${fmtD(String(u.recupera).slice(0, 10))} a las ${String(u.recupera).slice(11, 16)} (hora UTC)</div></div>
+      <div class="actions"><button class="btn sm primary" data-recok="${esc(u.id)}">Dar contraseña nueva</button><button class="btn sm" data-recno="${esc(u.id)}">Descartar</button></div></div>`).join("");
+  }
+  $("#usRec").addEventListener("click", async e => {
+    const b = e.target.closest("button"); if(!b) return; const u = S.usuarios.find(x => x.id === (b.dataset.recok || b.dataset.recno)); if(!u) return;
+    if(b.dataset.recok) return darClave(u, b);
+    b.disabled = true;
+    try{ const {id, ...r} = u; await put("usuarios", id, {...r, recupera: null}); toast("Pedido descartado"); }catch(err){ fail(err, "el pedido"); b.disabled = false; }
+  });
+  // Código de recuperación del administrador
+  function renderCodigo(){
+    if(ACC.modo !== "servidor" || !ACC.srv?.codigoEstado) return;
+    if(Date.now() - codPedido > 60000){ codPedido = Date.now(); ACC.srv.codigoEstado().then(r => { codEst = r; renderCodigo(); }).catch(() => {}); }
+    if(!codEst) return;
+    $("#usCodEst").innerHTML = codEst.existe ? `<span class="pill p-ok">Tienes un código (generado el ${fmtD(codEst.fecha)})</span>` : `<span class="pill p-bad">⚠ Aún no tienes código</span>`;
+    $("#btnCod").textContent = codEst.existe ? "Generar un código nuevo" : "Generar código";
+  }
+  async function generarCodigo(){
+    $("#codConf").hidden = true; $("#btnCod").disabled = true;
+    try{
+      const r = await ACC.srv.codigoNuevo(), out = $("#usCodOut");
+      out.hidden = false;
+      out.innerHTML = `<div style="display:flex;flex-direction:column;gap:8px"><b>Tu código de recuperación (se muestra solo esta vez):</b>
+        <div class="row"><code class="clv-big"></code><button class="btn sm" type="button" id="btnCopyCod">Copiar</button></div>
+        <span class="det">Anótalo ahora en papel o en las notas de tu celular. Si cierras esta página ya no podrás verlo; tendrías que generar otro.</span></div>`;
+      out.querySelector(".clv-big").textContent = r.codigo;
+      $("#btnCopyCod").onclick = async () => { try{ await navigator.clipboard.writeText(r.codigo); toast("Código copiado"); }catch(e){ toast(r.codigo); } };
+      codEst = {existe: true, fecha: hoy()}; renderCodigo();
+    }catch(err){ fail(err, "el código"); }
+    $("#btnCod").disabled = false;
+  }
+  $("#btnCod").onclick = () => codEst?.existe ? ($("#codConf").hidden = false) : generarCodigo();
+  $("#codSi").onclick = generarCodigo;
+  $("#codNo").onclick = () => $("#codConf").hidden = true;
+
   function renderSolicitudes(){
     const box = $("#usSolBox"), L = S.usuarios.filter(u => u.estado === "solicitud").sort((a, b) => String(b.creado || "").localeCompare(String(a.creado || "")));
     box.hidden = ACC.modo !== "servidor" || !L.length;
@@ -2073,24 +2167,25 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     $("#thRoles").innerHTML = `<tr><th>Perfil</th>${ks.map(k => `<th title="${esc(MOD_DESC[k])}">${MODS[k]}</th>`).join("")}</tr>`;
     $("#tbRoles").innerHTML = Object.keys(ROLES).map(r => { const p = permsDeRol(r); return `<tr><td><b>${esc(r)}</b></td>${ks.map(k => `<td><span class="ptag ${p[k]==="editar"?"e":"v"}">${p[k]==="editar"?"Edita":"Ve"}</span></td>`).join("")}</tr>`; }).join("");
     const sel = $("#us-rol"); if(!sel.options.length) sel.innerHTML = Object.keys(ROLES).map(r => `<option ${r==="Técnico (solo ver)"?"selected":""}>${esc(r)}</option>`).join("");
-    $("#thUsers").innerHTML = `<tr><th>Persona</th><th>DNI · celular</th><th>Cargo</th><th>Perfil</th>${ks.map(k => `<th title="${esc(MOD_DESC[k])}">${MODS[k]}</th>`).join("")}<th>Estado</th><th>Enlace personal</th><th></th></tr>`;
+    $("#thUsers").innerHTML = `<tr><th>Persona</th>${srv ? "<th>Contraseña</th>" : ""}<th>DNI · celular</th><th>Cargo</th><th>Perfil</th>${ks.map(k => `<th title="${esc(MOD_DESC[k])}">${MODS[k]}</th>`).join("")}<th>Estado</th><th>Enlace personal</th><th></th></tr>`;
     if(document.activeElement?.matches("#tbUsers select")) return;
-    renderSolicitudes(); renderRed(); renderSqlInfo();
+    renderSolicitudes(); renderRecuperas(); renderCodigo(); pedirClaves(); renderRed(); renderSqlInfo();
     const list = S.usuarios.filter(u => u.estado !== "solicitud").sort((a,b) => String(a.nombre || a.usuario || "").localeCompare(String(b.nombre || b.usuario || "")));
     $("#tbUsers").innerHTML = list.length ? list.map(u => {
       const p = {...permsDeRol(u.rol), ...(u.permisos || {})}, me = u.id === ACC.uid, f = fichaDe(u), [st, sc] = estadoDe(u);
       return `<tr>
         <td><b>${esc(u.nombre || u.usuario || "—")}</b>${me ? ' <span class="pill p-info">tú</span>' : ""}<div class="det">${esc(u.correo || u.usuario || "")}</div></td>
+        ${srv ? `<td style="min-width:230px">${celdaClave(u, me)}</td>` : ""}
         <td class="det">${esc([f.dni, f.telefono].filter(Boolean).join(" · ") || "—")}</td>
         <td class="det">${esc(u.cargo || "—")}</td>
         <td><select data-uid="${esc(u.id)}" data-uf="rol" aria-label="Perfil" style="min-width:170px">${Object.keys(ROLES).map(r => `<option ${r===u.rol?"selected":""}>${esc(r)}</option>`).join("")}</select></td>
         ${ks.map(k => `<td><select data-uid="${esc(u.id)}" data-um="${k}" aria-label="${MODS[k]}" ${(!srv && k==="usuarios") || (me && k==="usuarios") ? "disabled" : ""} style="width:88px"><option value="ver" ${p[k]!=="editar"?"selected":""}>Ve</option><option value="editar" ${p[k]==="editar"?"selected":""}>Edita</option></select></td>`).join("")}
-        <td><span class="pill ${sc}">${st}</span><div><select data-uid="${esc(u.id)}" data-uf="activo" aria-label="Bloquear" ${me?"disabled":""} style="width:110px;margin-top:4px"><option value="1" ${u.activo!==false?"selected":""}>Permitido</option><option value="0" ${u.activo===false?"selected":""}>Bloqueado</option></select></div></td>
+        <td><span class="pill ${sc}">${st}</span><div><select data-uid="${esc(u.id)}" data-uf="activo" aria-label="Bloquear" ${me?"disabled":""} style="width:110px;margin-top:4px"><option value="1" ${u.activo!==false?"selected":""}>Permitido</option><option value="0" ${u.activo===false?"selected":""}>Bloqueado</option></select></div>${u.recupera ? '<div><span class="pill p-bad" style="margin-top:4px">Pidió contraseña nueva</span></div>' : ""}</td>
         <td><div class="actions">${me ? '<span class="det">—</span>' : `<button class="btn sm" data-ulink="${esc(u.id)}">Ver enlace</button>${pendingNew === u.id ? `<span class="confirm">¿Nuevo? El anterior dejará de funcionar <button class="btn sm danger" data-unewok="${esc(u.id)}">Sí</button><button class="btn sm" data-uno="1">No</button></span>` : `<button class="btn sm" data-unew="${esc(u.id)}">Nuevo enlace</button>`}`}</div></td>
         <td><div class="actions"><button class="btn sm" data-uedit="${esc(u.id)}">Editar datos</button>${me ? "" : pendingUser === u.id ? `<span class="confirm">¿Quitar? <button class="btn sm danger" data-udel="${esc(u.id)}">Sí</button><button class="btn sm" data-uno="1">No</button></span>` : `<button class="btn sm danger" data-uask="${esc(u.id)}">Quitar</button>`}</div></td></tr>`;
-    }).join("") : `<tr><td colspan="${ks.length + 7}" class="empty">Aún no hay personal registrado. Registra a la primera persona arriba.</td></tr>`;
+    }).join("") : `<tr><td colspan="${ks.length + 8}" class="empty">Aún no hay personal registrado. Registra a la primera persona arriba.</td></tr>`;
     $("#usFoot").textContent = srv
-      ? "Las contraseñas se guardan cifradas en el servidor. Si alguien olvida la suya, genérale un enlace nuevo: con él crea otra contraseña."
+      ? "Contraseñas: las que tú das (botón “Dar contraseña nueva”) las ves solo tú, como administrador, hasta que la persona entra y crea la suya. Las que cada persona crea se guardan cifradas: nadie puede leerlas, ni el administrador. Si alguien olvida la suya, dale una nueva."
       : "Tú, como propietario de la página, siempre tienes acceso de administrador. El DNI y el celular solo los ve el administrador. Quien no tenga enlace activado puede ver, pero no modificar.";
   }
   $("#fBase").addEventListener("submit", async e => {
@@ -2117,7 +2212,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
       if(clave && clave.length < 6) throw new Error("La contraseña debe tener al menos 6 caracteres, o déjala vacía.");
       const token = await registrar({...datos, clave, permisos: permsDeRol(datos.rol)});
       e.target.reset(); msg.textContent = "Persona registrada.";
-      if(token) mostrarEnlace({...datos}, token); else toast("Persona registrada con contraseña");
+      if(token) mostrarEnlace({...datos}, token); else { mostrarClave({...datos}, clave); pedirClaves(true); }
     }catch(err){ msg.textContent = err.message; toast(err.message, "bad"); }
   });
   $("#tbUsers").addEventListener("change", async e => {
@@ -2131,10 +2226,14 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
   });
   $("#tbUsers").addEventListener("click", async e => {
     const b = e.target.closest("button"); if(!b) return; const d = b.dataset;
-    const u = S.usuarios.find(x => x.id === (d.ulink || d.unewok || d.uedit || d.udel));
-    if(d.uask){ pendingUser = d.uask; pendingNew = null; renderUsers(); }
-    if(d.unew){ pendingNew = d.unew; pendingUser = null; renderUsers(); }
-    if(d.uno){ pendingUser = pendingNew = null; renderUsers(); }
+    const u = S.usuarios.find(x => x.id === (d.ulink || d.unewok || d.uedit || d.udel || d.cnewok || d.ccopy));
+    if(d.uask){ pendingUser = d.uask; pendingNew = pendingClave = null; renderUsers(); }
+    if(d.unew){ pendingNew = d.unew; pendingUser = pendingClave = null; renderUsers(); }
+    if(d.uno){ pendingUser = pendingNew = pendingClave = null; renderUsers(); }
+    if(d.cver){ verClave.has(d.cver) ? verClave.delete(d.cver) : verClave.add(d.cver); renderUsers(); }
+    if(d.ccopy && CLAVES[d.ccopy]){ try{ await navigator.clipboard.writeText(CLAVES[d.ccopy]); toast("Contraseña copiada"); }catch(err){ toast(CLAVES[d.ccopy]); } }
+    if(d.cnew){ pendingClave = d.cnew; pendingUser = pendingNew = null; renderUsers(); }
+    if(d.cnewok && u) await darClave(u, b);
     if(d.udel){ pendingUser = null; try{ await del("usuarios", d.udel); if(ACC.modo !== "servidor") await del("fichas", d.udel).catch(() => {}); }catch(err){ fail(err, "el usuario"); } }
     if((d.ulink || d.unewok) && u){ pendingNew = null; b.disabled = true;
       try{ mostrarEnlace(u, await enlaceDe(u, !!d.unewok)); if(d.unewok) toast("Enlace nuevo generado"); }catch(err){ fail(err, "el enlace"); } b.disabled = false; renderUsers(); }
@@ -3945,6 +4044,8 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
   function tareasModel(){
     const t = hoy(), lun = lunesDe(t), auto = [];
     const sols = ACC.admin && ACC.modo === "servidor" ? S.usuarios.filter(u => u.estado === "solicitud") : [];
+    const recs = ACC.admin && ACC.modo === "servidor" ? S.usuarios.filter(u => u.recupera && u.estado !== "solicitud") : [];
+    if(recs.length) auto.push({id:"rec", auto:"Accesos", titulo:`Dar contraseña nueva a ${recs.length} persona(s): ${recs.slice(0, 3).map(u => u.nombre).join(", ")}${recs.length > 3 ? "…" : ""}`, vence: t, nota: "Pulsaron “¿Olvidaste tu contraseña?”. En Usuarios → Pedidos de contraseña nueva, pulsa “Dar contraseña nueva” y envíasela.", go:{vista:"users"}});
     if(sols.length) auto.push({id:"sol", auto:"Accesos", titulo:`Revisar ${sols.length} solicitud(es) de acceso: ${sols.slice(0, 3).map(u => u.nombre).join(", ")}${sols.length > 3 ? "…" : ""}`, vence: t, nota: "Se registraron con su correo y esperan que les des acceso.", go:{vista:"users"}});
     if(can("calidad")) M.aud.filter(a => a.est === "Programada" || a.est === "Atrasada").forEach(a => auto.push({id:"aud:" + a.id, auto:"Auditoría", titulo:`Auditar ${a.area}${a.quien ? " · " + a.quienC : ""}: ${a.tema}`, vence: a.fecha, nota: a.intento > 1 ? `Intento ${a.intento}: la vez anterior se negaron.` : "", go:{vista:"aud"}}));
     if(miListo && [5, 6, 0].includes(new Date(t + "T12:00").getDay()) && !S.semanas.find(s => s.id === lun)?.cierre) auto.push({id:"sem:" + lun, auto:"Revisión", titulo:"Hacer la revisión de la semana con el asistente", vence: masDias(lun, 4), nota:"", sem: lun});
