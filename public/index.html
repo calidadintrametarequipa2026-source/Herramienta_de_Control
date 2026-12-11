@@ -1093,7 +1093,7 @@ nav.tabs button.bloq::before{content:"";display:inline-block;width:11px;height:1
 
     <div id="oppDetail" hidden style="display:flex;flex-direction:column;gap:16px">
       <div class="row spread">
-        <div class="row"><button class="btn" id="btnBack">← Calidad: todas las OPP</button><h2 id="dTitle"></h2><span id="dEstado"></span><span class="row" id="dOppAcc" style="gap:6px"></span></div>
+        <div class="row"><button class="btn" id="btnBack">← Check List: todas las OPP</button><h2 id="dTitle"></h2><span id="dEstado"></span><span class="row" id="dOppAcc" style="gap:6px"></span></div>
         <div class="row" id="dBadges"></div>
       </div>
       <div class="panel" id="editOppBox" hidden>
@@ -2656,7 +2656,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     if(prio) list.sort(prioOpp); else list.sort((a, b) => ordenOpp(b, a));
     if(!M.opps.length){ g.innerHTML = `<div class="empty">Aún no hay OPP. Crea la primera con “+ Nueva OPP”.</div>`; return; }
     let sep = false;
-    g.innerHTML = list.length ? list.map(o => (prio && !sep && o.estado === "COMPLETADO" && list[0].estado !== "COMPLETADO" && (sep = true) ? `<div class="grid-sep">Completadas · ${list.filter(x => x.estado === "COMPLETADO").length}</div>` : "") + `<button class="opp" data-opp="${o.numero}">
+    g.innerHTML = list.length ? list.map(o => (prio && !sep && o.estado === "COMPLETADO" && list[0].estado !== "COMPLETADO" && (sep = true) ? `<div class="grid-sep">Completadas · ${list.filter(x => x.estado === "COMPLETADO").length}</div>` : "") + `<button class="opp" data-opp="${o.cod}">
       <span class="top"><span class="no">${o.cod}</span>${pillEstado(o.estado)}</span>
       <span class="veh">${esc([o.marca,o.modelo,o.color].filter(Boolean).join(" · "))}</span>
       <span class="prog"><span style="width:${o.pct*100}%"></span></span>
@@ -2666,7 +2666,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
   const pillEstado = e => `<span class="pill ${e==="COMPLETADO"?"p-ok":e==="EN PROCESO"?"p-warn":"p-na"}">${e}</span>`;
   $("#oppGrid").addEventListener("click", e => { const b = e.target.closest("[data-opp]"); if(b) openOpp(b.dataset.opp); });
   let pendDelOpp = false;
-  function openOpp(n){ curOpp = n; pendDelOpp = false; $("#editOppBox").hidden = true; $("#oppList").hidden = true; $("#oppDetail").hidden = false; renderOppDetail(); window.scrollTo({top:0}); }
+  function openOpp(n){ curOpp = parseCod(n) || n; pendDelOpp = false; $("#editOppBox").hidden = true; $("#oppList").hidden = true; $("#oppDetail").hidden = false; renderOppDetail(); window.scrollTo({top:0}); }
   $("#btnBack").onclick = () => { curOpp = null; $("#oppDetail").hidden = true; $("#oppList").hidden = false; };
 
   function renderOppDetail(){
@@ -3023,7 +3023,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
       (u.opp ? `<button class="btn sm" id="vGoOpp">Ver OPP ${u.opp.numero} en Calidad</button>` : "") + (u.opp && M.fdvBy.get(u.opp.numero) ? `<button class="btn sm" id="vGoFdv">Ver piezas FDV</button>` : "");
     $("#vStrip").innerHTML = u.serie === "OPP" ? areaStrip(u.num, "pv") : "";
     if(u.virtual) $("#vBadges").insertAdjacentHTML("beforeend", `<span class="pill p-warn">Entregada por Producción el ${fmtD(u.inicioGar)}: guarda los datos para registrarla</span>`);
-    if($("#vGoOpp")) $("#vGoOpp").onclick = () => { show("opp"); openOpp(u.opp.numero); };
+    if($("#vGoOpp")) $("#vGoOpp").onclick = () => { show("opp"); openOpp(u.opp.cod); };
     if($("#vGoFdv")) $("#vGoFdv").onclick = () => { show("fdv"); openFdv(u.opp.numero); };
     if(fill || !document.activeElement?.closest("#fPvUnit")){
       $("#u-placa").value = u.placa||""; $("#u-cli").value = u.cliente||""; $("#u-tel").value = u.telefono||""; $("#u-ase").value = u.asesor||"";
