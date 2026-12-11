@@ -238,6 +238,14 @@ Desde ese momento, si enciendes `npm start` con esas dos líneas en `.env`, esta
 
 Cada vez que subes cambios a GitHub (Push origin en GitHub Desktop), Vercel publica la nueva versión solo.
 
+**D. Correo para "¿Olvidaste tu contraseña?" (código de 6 números)**
+
+1. Usa un Gmail de la empresa. En https://myaccount.google.com/security activa la **Verificación en 2 pasos**.
+2. Entra a https://myaccount.google.com/apppasswords, escribe el nombre `Intramet` y pulsa **Crear**. Google muestra una contraseña de 16 letras: cópiala.
+3. Agrega en Vercel (Environment Variables) y en `.env`: `GMAIL_USER` (el Gmail) y `GMAIL_APP_PASSWORD` (las 16 letras). Luego **Redeploy**.
+
+Sin estas variables, "¿Olvidaste tu contraseña?" envía el pedido al administrador, que da una contraseña nueva desde **Usuarios**.
+
 **Importante**
 
 - Nunca subas `.env` a GitHub: tiene la clave de tu base. El `.gitignore` ya lo evita.

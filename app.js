@@ -9,6 +9,8 @@ const path = require("path");
 const crypto = require("crypto");
 const Anthropic = require("@anthropic-ai/sdk");
 const { crearStore } = require("./lib/store");
+const { crearCorreo, correoCodigo } = require("./lib/correo");
+const correo = crearCorreo();
 
 const PORT = Number(process.env.PORT) || 3000;
 const COLS = ["opps", "observaciones", "personal", "acuerdos", "fdv", "posventa", "produccion", "auditorias", "usuarios", "config"];
@@ -43,6 +45,7 @@ const ESQUEMA = `
   CREATE TABLE IF NOT EXISTS credenciales (usuario TEXT PRIMARY KEY, hash TEXT, salt TEXT, token_enlace TEXT);
   CREATE TABLE IF NOT EXISTS cambios (n INTEGER PRIMARY KEY AUTOINCREMENT, coleccion TEXT NOT NULL, id TEXT NOT NULL, usuario TEXT);
   CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
+  CREATE TABLE IF NOT EXISTS codigos (usuario TEXT PRIMARY KEY, hash TEXT NOT NULL, expira INTEGER NOT NULL, intentos INTEGER NOT NULL DEFAULT 0, enviado INTEGER NOT NULL);
 `;
 const j = (campo, alias) => `json_extract(datos, '$.${campo}') AS ${alias}`;
 const VISTAS = {
@@ -222,7 +225,59 @@ app.post("/api/login", h(async (req, res) => {
 }));
 
 // Estado inicial: si aún no hay administrador, la página muestra "Crear cuenta de administrador".
-app.get("/api/inicio", h(async (req, res) => res.json({ configurar: !hayAdmin(await usuarios()) })));
+app.get("/api/inicio", h(async (req, res) => res.json({ configurar: !hayAdmin(await usuarios()), correo: correo.activo })));
+
+/* ---------- ¿Olvidaste tu contraseña? Código por correo ----------
+   1) La persona escribe su correo y recibe un código de 6 números (vale 15 minutos, 5 intentos).
+   2) Escribe el código y su nueva contraseña, y entra. El código se guarda cifrado y sirve una sola vez. */
+const MIN_CODIGO = 15;
+const buscarPorCorreo = (us, c) => Object.entries(us).find(([, u]) => u.correo === c || u.usuario === c);
+app.post("/api/clave/codigo", h(async (req, res) => {
+  const n = limite(req, res); if (!n) return;
+  if (!correo.activo) return res.status(503).json({ code: "sin_correo", message: "El envío de códigos por correo aún no está configurado. Pide ayuda al administrador." });
+  const c = String(req.body?.correo || "").trim().toLowerCase();
+  if (!CORREO_RE.test(c)) return res.status(400).json({ message: "Escribe tu correo." });
+  n.c++;
+  const e = buscarPorCorreo(await usuarios(), c);
+  // Siempre se responde igual, exista o no el correo, para no revelar quién está registrado.
+  if (e && e[1].activo !== false && e[1].estado !== "solicitud") {
+    const [id, u] = e;
+    const prev = await store.get("SELECT enviado FROM codigos WHERE usuario = ?", [id]);
+    if (prev && Date.now() - Number(prev.enviado) < 60e3) return res.status(429).json({ message: "Ya te enviamos un código hace menos de un minuto. Revisa tu correo (también la carpeta Spam o Correo no deseado)." });
+    const codigo = String(crypto.randomInt(0, 1e6)).padStart(6, "0"), salt = crypto.randomBytes(16).toString("hex");
+    await store.run("INSERT INTO codigos (usuario, hash, expira, intentos, enviado) VALUES (?, ?, ?, 0, ?) ON CONFLICT (usuario) DO UPDATE SET hash = excluded.hash, expira = excluded.expira, intentos = 0, enviado = excluded.enviado",
+      [id, salt + ":" + crypto.scryptSync(codigo, salt, 32).toString("hex"), Date.now() + MIN_CODIGO * 60e3, Date.now()]);
+    try { await correo.enviar({ para: u.correo || u.usuario, ...correoCodigo(u.nombre || "", codigo, MIN_CODIGO) }); }
+    catch (err) { console.error("No se pudo enviar el correo:", err.message); return res.status(502).json({ message: "No se pudo enviar el correo en este momento. Intenta de nuevo en unos minutos o pide ayuda al administrador." }); }
+  }
+  res.json({ ok: true, minutos: MIN_CODIGO });
+}));
+app.post("/api/clave/cambiar", h(async (req, res) => {
+  const n = limite(req, res); if (!n) return;
+  const c = String(req.body?.correo || "").trim().toLowerCase(), cod = String(req.body?.codigo || "").replace(/\D/g, ""), nueva = String(req.body?.nueva || "");
+  if (nueva.length < 6) return res.status(400).json({ message: "La nueva contraseña debe tener al menos 6 caracteres." });
+  const malo = msg => { n.c++; return res.status(400).json({ message: msg }); };
+  const e = buscarPorCorreo(await usuarios(), c);
+  const r = e && await store.get("SELECT hash, expira, intentos FROM codigos WHERE usuario = ?", [e[0]]);
+  if (!r || e[1].activo === false) return malo("El código no es correcto o ya venció. Pide uno nuevo.");
+  const [id, u] = e;
+  if (Number(r.expira) < Date.now() || Number(r.intentos) >= 5) { await store.run("DELETE FROM codigos WHERE usuario = ?", [id]); return malo("El código venció o se intentó demasiadas veces. Pide uno nuevo."); }
+  const [salt, hash] = String(r.hash).split(":");
+  const valido = cod.length === 6 && crypto.timingSafeEqual(Buffer.from(crypto.scryptSync(cod, salt, 32).toString("hex")), Buffer.from(hash));
+  if (!valido) {
+    await store.run("UPDATE codigos SET intentos = intentos + 1 WHERE usuario = ?", [id]);
+    const quedan = 4 - Number(r.intentos);
+    return malo(quedan > 0 ? `El código no es correcto. Te quedan ${quedan} intento(s).` : "El código no es correcto. Pide uno nuevo.");
+  }
+  await store.run("DELETE FROM codigos WHERE usuario = ?", [id]);
+  const nuevo = conClavePropia({ ...u, estado: u.estado === "pendiente" ? "activo" : u.estado }, nueva);
+  delete nuevo.invToken;
+  await cerrarSesionesDe(id);
+  await guardar("usuarios", id, nuevo);
+  intentos.delete(req.ip);
+  await abrirSesion(req, res, id);
+  res.json({ ok: true });
+}));
 app.post("/api/configurar", h(async (req, res) => {
   const n = limite(req, res); if (!n) return;
   const us = await usuarios();
@@ -541,7 +596,7 @@ app.delete("/api/db/:col/:id", checkWrite, h(async (req, res) => {
 
 /* ---------- Datos SQL (solo administradores) ---------- */
 // Solo consultas de lectura, sin acceso a contraseñas, sesiones ni las tareas privadas de nadie.
-const PROHIBIDO = /\b(privados|credenciales|sesiones|cambios|meta|v_tareas|sqlite_\w+|pragma|attach|detach|load_extension|readfile|writefile|vacuum)\b/i;
+const PROHIBIDO = /\b(privados|credenciales|sesiones|cambios|meta|codigos|v_tareas|sqlite_\w+|pragma|attach|detach|load_extension|readfile|writefile|vacuum)\b/i;
 const tamano = f => { try { return fs.statSync(f).size; } catch (e) { return 0; } };
 async function consultar(texto, max = 500) {
   const q = String(texto || "").trim().replace(/;\s*$/, "");

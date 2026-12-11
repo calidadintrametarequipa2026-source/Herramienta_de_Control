@@ -88,7 +88,7 @@
   let recien = false;
   try { recien = sessionStorage.getItem("intramet-activado") === "1"; sessionStorage.removeItem("intramet-activado"); } catch (e) {}
   window.INTRAMET_ACCESO = sesion.then(s => {
-    if (!s) { inv ? showActivar(inv) : fetch("api/inicio").then(r => r.json()).then(i => i.configurar ? showConfigurar() : showLogin()).catch(() => showLogin()); return never; }
+    if (!s) { inv ? showActivar(inv) : fetch("api/inicio").then(r => r.json()).then(i => { conCorreo = !!i.correo; i.configurar ? showConfigurar() : showLogin(); }).catch(() => showLogin()); return never; }
     if (inv) history.replaceState(null, "", location.pathname + location.search);
     if (s.debeCambiar) showCambiarTemporal(s);
     return Object.assign(s, {
@@ -146,7 +146,48 @@
       async f => { try { await req("POST", "api/login", { usuario: f.usuario.value, clave: f.clave.value }); location.reload(); } catch (err) { f.clave.select(); throw err; } });
     if (aviso) w.querySelector(".ok").textContent = aviso;
     w.querySelector(".sol").onclick = () => { cerrar(w); showSolicitar(); };
-    w.querySelector(".olv").onclick = () => { const c = w.querySelector("input[name=usuario]").value; cerrar(w); showOlvide(c); };
+    w.querySelector(".olv").onclick = () => { const c = w.querySelector("input[name=usuario]").value; cerrar(w); conCorreo ? showCodigoCorreo(c) : showOlvide(c); };
+  }
+  // ¿Olvidaste tu contraseña? Paso 1: escribe tu correo y te llega un código de 6 números.
+  let conCorreo = false;
+  const piePedirAyuda = `<button type="button" class="vol" style="${linkSt}">← Volver a iniciar sesión</button><br><br><button type="button" class="ayu" style="${linkSt};font-weight:500">¿No te llega el correo? Pedir ayuda al administrador</button>`;
+  async function showCodigoCorreo(correo) {
+    const w = await dialogo("Cambiar contraseña",
+      `<div style="font-size:14px;line-height:1.45">Escribe el correo con el que entras. Te enviaremos un <b>código de 6 números</b> para que crees una <b>contraseña nueva</b>.</div>` +
+      campo("Correo electrónico", 'name="correo" type="email" autocomplete="email" autocapitalize="none" placeholder="nombre@correo.com"'),
+      "Enviarme el código", piePedirAyuda,
+      async f => {
+        const r = await req("POST", "api/clave/codigo", { correo: f.correo.value });
+        cerrar(w); showCambiarConCodigo(f.correo.value.trim().toLowerCase(), r.minutos || 15);
+      });
+    if (correo) w.querySelector("input[name=correo]").value = correo;
+    w.querySelector(".vol").onclick = () => { cerrar(w); showLogin(); };
+    w.querySelector(".ayu").onclick = () => { const c = w.querySelector("input[name=correo]").value; cerrar(w); showOlvide(c); };
+  }
+  // Paso 2: escribe el código que llegó y tu nueva contraseña; al guardar, entras directo.
+  async function showCambiarConCodigo(correo, minutos) {
+    const w = await dialogo("Cambiar contraseña",
+      `<div style="font-size:14px;line-height:1.45">Si <b class="co"></b> está registrado, te llegó un correo con un <b>código de 6 números</b>. Vence en ${minutos} minutos. <span style="color:var(--muted,#5b6878)">¿No lo ves? Revisa la carpeta <b>Spam</b> o <b>Correo no deseado</b>.</span></div>` +
+      campo("Código del correo", 'name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" style="font-size:22px;letter-spacing:.4em;text-align:center"') +
+      campo("Nueva contraseña (mínimo 6 caracteres)", 'name="clave" type="password" minlength="6" autocomplete="new-password"') + campo("Repite la contraseña", 'name="clave2" type="password" minlength="6" autocomplete="new-password"'),
+      "Cambiar contraseña y entrar",
+      `<button type="button" class="reenv" style="${linkSt}">Enviarme otro código</button> · <button type="button" class="vol" style="${linkSt}">Volver a iniciar sesión</button><br><br><button type="button" class="ayu" style="${linkSt};font-weight:500">¿No te llega el correo? Pedir ayuda al administrador</button>`,
+      async f => {
+        if (f.clave.value !== f.clave2.value) throw new Error("Las contraseñas no coinciden.");
+        await req("POST", "api/clave/cambiar", { correo, codigo: f.codigo.value, nueva: f.clave.value });
+        location.reload();
+      });
+    w.querySelector(".co").textContent = correo;
+    w.querySelector("input[name=codigo]").focus();
+    w.querySelector(".vol").onclick = () => { cerrar(w); showLogin(); };
+    w.querySelector(".ayu").onclick = () => { cerrar(w); showOlvide(correo); };
+    const reenv = w.querySelector(".reenv"), msg = w.querySelector(".msg");
+    reenv.onclick = async () => {
+      reenv.disabled = true; msg.style.color = ""; msg.textContent = "";
+      try { await req("POST", "api/clave/codigo", { correo }); msg.style.color = "var(--ok,#1e7d4f)"; msg.textContent = "Te enviamos un código nuevo. El anterior ya no sirve."; }
+      catch (err) { msg.style.color = ""; msg.textContent = err.message; }
+      setTimeout(() => { reenv.disabled = false; }, 60000);
+    };
   }
   // ¿Olvidaste tu contraseña? El pedido le llega al administrador, que te da una contraseña nueva.
   async function showOlvide(correo) {
