@@ -752,6 +752,26 @@ td input[type="date"]{min-width:132px}
 .clv code{font:600 13px var(--f-mono);background:var(--sunken);border:1px solid var(--line);border-radius:6px;padding:3px 8px;letter-spacing:.04em}
 .clv-big{font:700 18px var(--f-mono);background:var(--surface);border:2px dashed var(--yellow);border-radius:8px;padding:6px 14px;letter-spacing:.06em;color:var(--fg)}
 
+/* Tiempos de Check List: línea de tiempo */
+.tiempos-col{display:flex;flex-direction:column;gap:16px}
+.tl-box{overflow-x:auto}
+.tl-box svg{min-width:860px}
+.chart .tl-l{fill:var(--fg);font-size:11.5px}
+.chart .tl-p{fill:var(--muted);font-size:11px;font-style:italic}
+.chart .tl-d{fill:var(--muted);font-size:11px;font-weight:600}
+.chart .tl-d.bad{fill:var(--bad)}
+.chart .tl-ok{fill:var(--navy)}
+.chart .tl-tarde{fill:var(--bad)}
+.chart .tl-cur{fill:var(--yellow)}
+.chart .tl-ch{stroke:var(--ok);stroke-width:2;stroke-dasharray:5 3}
+.chart .tl-ch-t{fill:var(--ok);font-weight:700}
+.chart .tl-hoy{stroke:var(--fg);stroke-width:1.2;stroke-dasharray:2 3}
+.chart .tl-hoy-t{fill:var(--fg);font-weight:700}
+:root[data-theme="dark"] .chart .tl-ok{fill:#6f9be0}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .chart .tl-ok{fill:#6f9be0}}
+.serie-f{gap:8px;align-items:center;background:var(--sunken);border-radius:10px;padding:4px 6px 4px 12px}
+.serie-f label{margin:0}
+
 /* Impresión de la reunión */
 .print-only{display:none}
 @media print{
@@ -790,7 +810,7 @@ td input[type="date"]{min-width:132px}
       <button role="tab" data-tab="panel" aria-selected="true">Panel</button>
       <button role="tab" data-tab="mes" aria-selected="false">Reunión del mes</button>
       <button role="tab" data-tab="mio" aria-selected="false">Mi trabajo</button>
-      <button role="tab" data-tab="prod" aria-selected="false">Producción</button>
+      <button role="tab" data-tab="tiempos" aria-selected="false">Tiempos</button>
       <button role="tab" data-tab="opp" aria-selected="false">Check List y PDI</button>
       <button role="tab" data-tab="chasis" aria-selected="false">Chasis</button>
       <button role="tab" data-tab="obs" aria-selected="false">Observaciones</button>
@@ -805,7 +825,7 @@ td input[type="date"]{min-width:132px}
 <nav class="bnav" aria-label="Secciones">
   <button data-tab="panel"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>Panel</button>
   <button data-tab="mio"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 10l2 2 4-4M8 16h8"/></svg>Tareas</button>
-  <button data-tab="prod"><svg class="i" viewBox="0 0 24 24"><path d="M3 21V10l5 3V10l5 3V7l8 4v10z"/><path d="M7 17h2M12 17h2M17 17h2"/></svg>Planta</button>
+  <button data-tab="tiempos"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>Tiempos</button>
   <button data-tab="opp"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M3 11h18M8 17v3M16 17v3"/></svg>Calidad</button>
   <button data-tab="obs"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17.5v.01"/></svg>Obs.</button>
   <div class="bmore" id="bMore" hidden>
@@ -884,7 +904,33 @@ td input[type="date"]{min-width:132px}
     </div>
   </section>
 
-  <!-- PRODUCCIÓN / OPERACIONES DE PLANTA -->
+  <!-- TIEMPOS DE CHECK LIST (reemplaza a Producción) -->
+  <section class="view" id="v-tiempos" hidden>
+    <div class="row spread">
+      <div><h2>Tiempos de Check List</h2><p class="lead">Cuánto demora cada Check List y PDI desde que se <b>entrega al operador</b> hasta que lo <b>devuelve</b>, en qué parte del proceso va cada OPP y dónde se atasca. Plazo de devolución: <b class="cfgEje">2</b> días.</p></div>
+      <div class="row">
+        <div class="field"><label for="tSerie">Serie</label><select id="tSerie"><option value="">Todas</option></select></div>
+        <div class="field"><label for="tEstado">OPP</label><select id="tEstado"><option value="">Todas</option><option value="EN PROCESO" selected>En proceso</option><option value="COMPLETADO">Completadas</option></select></div>
+      </div>
+    </div>
+    <div class="kpis" id="tKpis"></div>
+    <div class="panel">
+      <div class="row spread"><h3>Línea de tiempo de la OPP</h3>
+        <div class="field" style="flex-direction:row;align-items:center;gap:8px"><label for="tOpp" style="white-space:nowrap">OPP</label><select id="tOpp" style="width:auto;min-width:240px"></select></div>
+      </div>
+      <div class="facts" id="tFacts"></div>
+      <div class="p-legend"><span><i style="background:var(--navy)"></i>Devuelto a tiempo</span><span><i style="background:var(--bad)"></i>Devuelto tarde (más de <b class="cfgEje">2</b> d)</span><span><i style="background:var(--yellow)"></i>Sigue con el operador</span><span><i style="background:var(--ok)"></i>Llegada / salida del chasis</span></div>
+      <div id="tLinea" class="tl-box"></div>
+    </div>
+    <div class="tiempos-col">
+      <div class="panel"><div class="row spread"><h3>Promedio por Check List</h3><span class="det">Los más lentos primero</span></div>
+        <div class="tablebox"><table style="min-width:560px"><thead><tr><th>Check List / PDI</th><th>Área</th><th>Devueltos</th><th>Promedio</th><th>Máximo</th><th>A tiempo</th><th>En curso</th></tr></thead><tbody id="tProm"></tbody></table></div>
+      </div>
+      <div class="panel"><div class="row spread"><h3>Por responsable</h3><span class="det">Promedio de días para devolver</span></div><div class="rank" id="tResp"></div></div>
+    </div>
+  </section>
+
+  <!-- PRODUCCIÓN / OPERACIONES DE PLANTA (ya no se muestra: el área usa Calidad) -->
   <section class="view" id="v-prod" hidden>
     <div id="prodList" style="display:flex;flex-direction:column;gap:18px">
       <div class="row spread">
@@ -988,10 +1034,13 @@ td input[type="date"]{min-width:132px}
     <div id="oppList" style="display:flex;flex-direction:column;gap:18px">
       <div class="row spread">
         <div><h2>Calidad · Entrega de Check List y PDI</h2><p class="lead">Cada OPP (bus) tiene <span id="nCl">25</span> Check List y <span id="nPdi">8</span> PDI. Abre una OPP para registrar el estado D-E-A de cada ítem, sus fechas y el responsable.</p></div>
-        <button class="btn primary" id="btnNuevaOpp">+ Nueva OPP</button>
+        <div class="row"><form class="row serie-f" id="fSerie" autocomplete="off" hidden title="Solo el administrador"><label for="se-act" style="white-space:nowrap">Serie del año</label><input id="se-act" maxlength="3" style="width:72px;text-transform:uppercase;font-weight:700" placeholder="OPQ"><button class="btn sm">Guardar</button></form>
+        <button class="btn primary" id="btnNuevaOpp">+ Nueva OPP</button></div>
       </div>
+      <div class="notice" id="serieNota" hidden></div>
       <div class="panel" id="formOppBox" hidden>
         <form class="grid" id="fOpp" autocomplete="off">
+          <div class="field"><label for="o-serie">Serie</label><select id="o-serie"></select></div>
           <div class="field"><label for="o-num">N° OPP</label><input id="o-num" type="number" min="1" required></div>
           <div class="field"><label for="o-marca">Marca</label><input id="o-marca" placeholder="HINO"></div>
           <div class="field"><label for="o-modelo">Modelo</label><input id="o-modelo" placeholder="MODELO 3.25"></div>
@@ -1026,6 +1075,7 @@ td input[type="date"]{min-width:132px}
       </div>
       <div class="panel" id="editOppBox" hidden>
         <form class="grid" id="fOppEd" autocomplete="off">
+          <div class="field"><label for="oe-serie">Serie</label><select id="oe-serie"></select></div>
           <div class="field"><label for="oe-num">N° OPP</label><input id="oe-num" type="number" min="1" required></div>
           <div class="field"><label for="oe-marca">Marca</label><input id="oe-marca"></div>
           <div class="field"><label for="oe-modelo">Modelo</label><input id="oe-modelo"></div>
@@ -1065,7 +1115,8 @@ td input[type="date"]{min-width:132px}
     </div>
     <div class="panel" id="formObsBox" hidden>
       <form class="grid" id="fObs" autocomplete="off">
-        <div class="field"><label for="b-opp">OPP</label><input id="b-opp" type="number" min="1" required></div>
+        <div class="field"><label for="b-serie">Serie</label><select id="b-serie"></select></div>
+        <div class="field"><label for="b-opp">N° OPP</label><input id="b-opp" type="number" min="1" required></div>
         <div class="field wide"><label for="b-item">Ítem con observación</label><select id="b-item"></select></div>
         <div class="field" id="b-libreBox" hidden><label for="b-libre">Otro (describe)</label><input id="b-libre" placeholder="Ej.: Fibra de vidrio"></div>
         <div class="field"><label for="b-resp">Responsable</label><input id="b-resp" list="dlPersonal" required></div>
@@ -1096,7 +1147,7 @@ td input[type="date"]{min-width:132px}
     </div>
     <div class="filters">
       <div class="field"><label for="qb">Buscar</label><input id="qb" placeholder="Motivo, responsable, ítem…"></div>
-      <div class="field"><label for="fbo">OPP</label><input id="fbo" type="number" min="1" placeholder="Todas"></div>
+      <div class="field"><label for="fbo">OPP</label><input id="fbo" placeholder="Todas · ej. OPQ-01 o 36"></div>
       <div class="field"><label for="fbr">Responsable</label><select id="fbr"><option value="">Todos</option></select></div>
       <div class="field"><label for="fbe">Estado</label><select id="fbe"><option value="">Todos</option><option>Pendiente</option><option>Resuelto</option><option value="fuera">Fuera de plazo</option><option value="sinresp">Sin responsable</option><option value="sin6m">Sin categoría 6M</option><option value="sinacc">Sin acción correctiva</option></select></div>
     </div>
@@ -1614,7 +1665,7 @@ td input[type="date"]{min-width:132px}
         <div class="field"><label for="au-fecha">Fecha</label><input id="au-fecha" type="date" required></div>
         <div class="field"><label for="au-area">Área auditada</label><select id="au-area"></select></div>
         <div class="field"><label for="au-quien">Persona o responsable del área</label><input id="au-quien" list="dlPersonal"></div>
-        <div class="field"><label for="au-opp">OPP (opcional)</label><input id="au-opp" type="number" min="1" inputmode="numeric"></div>
+        <div class="field"><label for="au-opp">OPP (opcional)</label><input id="au-opp" placeholder="ej. OPQ-01"></div>
         <div class="field wide"><label for="au-tema">Qué se audita</label><input id="au-tema" required placeholder="Ej.: Uso del Check List de enchapados"></div>
         <div class="field"><label for="au-est">Resultado</label><select id="au-est"><option>Programada</option><option>Realizada</option><option value="Rechazada">Se negaron</option><option>Cancelada</option></select></div>
         <div class="field au-neg"><label for="au-nego">Quién se negó</label><input id="au-nego" list="dlPersonal"></div>
@@ -1789,13 +1840,33 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
   const NO_PAGO_AREAS = ["comercial","calidad"];
   const CONTRATOS = ["Planilla","Locación de servicios","Destajo / por obra","Subcontrata","Sin definir"];
   const CFG0 = {plazoSub:3, plazoEje:2, soloCompletada:true, parcial:true, exigirRecepcion:true, blank:"na"};
+  // Series de OPP: cada año la empresa usa una letra (2026 = OPP, 2027 = la que el administrador configure, p. ej. OPQ).
+  // Las OPP antiguas no tienen "serie" guardada: son OPP. El código visible es SERIE-NN (OPP-36, OPQ-01).
+  const SERIE0 = "OPP", SERIE_RE = /^OP[A-Z]$/;
+  const codOpp = (serie, n) => `${serie || SERIE0}-${String(n).padStart(2, "0")}`;
+  const codDe = o => codOpp(o.serie, o.numero);
+  const codObs = o => codOpp(o.serie, o.opp);
+  const serieActual = () => SERIE_RE.test(S.series?.actual || "") ? S.series.actual : SERIE0;
+  const seriesTodas = () => [...new Set([SERIE0, ...(S.series?.lista || []).filter(x => SERIE_RE.test(x)), serieActual(), ...S.opps.map(o => o.serie).filter(Boolean)])].sort();
+  // Acepta "OPQ-1", "opq 01", "OPP_36" o solo "36" (las antiguas: OPP) y devuelve el código normal.
+  const parseCod = v => {
+    if(v == null || v === "") return null;
+    const s = String(v).trim().toUpperCase();
+    let m = /^(OP[A-Z])[-\s_]?0*(\d{1,4})$/.exec(s); if(m) return codOpp(m[1], m[2]);
+    m = /^0*(\d{1,4})$/.exec(s); return m ? codOpp(SERIE0, m[1]) : null;
+  };
+  // Identificador interno del registro: opp-036, opq-001 (las de 2026 ya usan opp-NNN).
+  const idOpp = (serie, n) => `${(serie || SERIE0).toLowerCase()}-${String(n).padStart(3, "0")}`;
+  const llenarSeries = (sel, val) => { sel.innerHTML = seriesTodas().map(s => `<option>${s}</option>`).join(""); sel.value = val || serieActual(); };
+  // Orden: series más nuevas primero (OPQ antes que OPP) y, dentro, por número.
+  const ordenOpp = (a, b) => (a.serie || SERIE0).localeCompare(b.serie || SERIE0) || a.numero - b.numero;
   // Alertas rojas de chasis y reunión del mes (config/alertas, lo edita Calidad).
   const AL0 = {planta:45, ret:3, minObs:3};
   // Herramientas de calidad: categorías de Ishikawa (6M) y etapas del ciclo PDCA.
   const M6 = ["Mano de obra","Método","Material","Máquina","Medición","Medio ambiente"];
   const PDCA = [["P","Planificar","Analizar la causa y definir la acción"],["D","Hacer","Aplicar la acción correctiva"],["C","Verificar","Comprobar que quedó corregido"],["A","Actuar","Estandarizar y cerrar"]];
 
-  const S = {opps:[], obs:[], personal:[], acuerdos:[], cfg:{...CFG0}, cat:CAT0, fdv:[], plant:{}, pv:[], prod:[], usuarios:[], record:[], fichas:[], altas:[], acceso:{}, auditorias:[], tareas:[], semanas:[], alertas:{...AL0}};
+  const S = {opps:[], obs:[], personal:[], acuerdos:[], cfg:{...CFG0}, cat:CAT0, fdv:[], plant:{}, pv:[], prod:[], usuarios:[], record:[], fichas:[], altas:[], acceso:{}, auditorias:[], tareas:[], semanas:[], alertas:{...AL0}, series:{actual:SERIE0, lista:[SERIE0]}};
   let db = null, M = null, curOpp = null, curFdv = null, curPv = null, editObsId = null, editAgId = null, pendingDel = null, pendingPieza = null, pendingPv = null;
   const PROBS = [["cera","Cera"],["burbujas","Burbujas"],["arrugas","Arrugas"],["rotura","Rotura / grietas"],["otros","Otros"]];
   // Áreas de Posventa → área de fabricación y Check List de Calidad que la respalda.
@@ -1843,7 +1914,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
   const permsDeRol = r => Object.fromEntries(Object.keys(MODS).map(m => [m, (ROLES[r]?.all || ROLES[r]?.[m]) ? "editar" : "ver"]));
   const SOLO_VER = permsDeRol("Gerencia (solo ver)");
   const COL_MOD = {opps:"calidad", observaciones:"calidad", fdv:"fdv", produccion:"produccion", posventa:"posventa", personal:"pago", acuerdos:"acuerdos", usuarios:"usuarios", fichas:"usuarios", auditorias:"calidad"};
-  const docMod = (col, id) => col === "config" ? ({fdvPlantillas:"fdv", record:"produccion", acceso:"usuarios", alertas:"calidad"}[id] || "pago") : COL_MOD[col];
+  const docMod = (col, id) => col === "config" ? ({fdvPlantillas:"fdv", record:"produccion", acceso:"usuarios", alertas:"calidad", series:"usuarios"}[id] || "pago") : COL_MOD[col];
   let ACC = {listo:false, modo:"", nombre:"", correo:"", rol:"", perms:{...SOLO_VER}, admin:false, uid:null, owner:false, srv:null, myHash:null};
   let userCap = null;
   const can = m => ACC.perms[m] === "editar";
@@ -2163,7 +2234,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     document.querySelectorAll("#v-users .cl-only").forEach(e => e.hidden = srv);
     $("#usShareTxt").textContent = "1) Comparte esta página con cada persona desde el botón Compartir de claude.ai: con permiso para usarla a quienes registrarán datos y de solo lectura a quienes solo verán. 2) Cada persona entra a claude.ai con el correo que registraste. 3) Envíale su enlace personal: al abrirlo queda activado su perfil.";
     if(document.activeElement?.id !== "us-base") $("#us-base").value = baseLink();
-    const ks = Object.keys(MODS);
+    const ks = Object.keys(MODS).filter(k => k !== "produccion");
     $("#thRoles").innerHTML = `<tr><th>Perfil</th>${ks.map(k => `<th title="${esc(MOD_DESC[k])}">${MODS[k]}</th>`).join("")}</tr>`;
     $("#tbRoles").innerHTML = Object.keys(ROLES).map(r => { const p = permsDeRol(r); return `<tr><td><b>${esc(r)}</b></td>${ks.map(k => `<td><span class="ptag ${p[k]==="editar"?"e":"v"}">${p[k]==="editar"?"Edita":"Ve"}</span></td>`).join("")}</tr>`; }).join("");
     const sel = $("#us-rol"); if(!sel.options.length) sel.innerHTML = Object.keys(ROLES).map(r => `<option ${r==="Técnico (solo ver)"?"selected":""}>${esc(r)}</option>`).join("");
@@ -2278,10 +2349,10 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     const obs = S.obs.map(o => {
       const pend = !o.fechaSub;
       const dem = o.fechaObs ? dias(o.fechaObs, o.fechaSub || t) : null;
-      return {...o, estado: pend ? "Pendiente" : "Resuelto", demora: dem, fuera: dem != null && dem > cfg.plazoSub};
+      return {...o, serie: o.serie || SERIE0, cod: codObs(o), estado: pend ? "Pendiente" : "Resuelto", demora: dem, fuera: dem != null && dem > cfg.plazoSub};
     });
     const obsByOpp = new Map();
-    obs.forEach(o => { if(!obsByOpp.has(o.opp)) obsByOpp.set(o.opp, []); obsByOpp.get(o.opp).push(o) });
+    obs.forEach(o => { if(!obsByOpp.has(o.cod)) obsByOpp.set(o.cod, []); obsByOpp.get(o.cod).push(o) });
     const blankPend = cfg.blank === "pend";
     const isDone = e => e === 0 || e === 3 || (e == null && !blankPend);
 
@@ -2289,11 +2360,11 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
       const its = o.items || {};
       let set = 0, done = 0, sin = 0, abiertos = 0;
       S.cat.forEach(c => { const e = its[c.id]?.estado; if(e != null) set++; else sin++; if(isDone(e)) done++; if(e === 1 || e === 2) abiertos++; });
-      const ob = obsByOpp.get(o.numero) || [];
+      const ob = obsByOpp.get(codDe(o)) || [];
       const obsPend = ob.filter(x => x.estado === "Pendiente");
       const estado = set === 0 ? "SIN INICIAR" : (abiertos > 0 || (blankPend && sin > 0)) ? "EN PROCESO" : "COMPLETADO";
-      return {...o, items: its, total: S.cat.length, done, sin, abiertos, pct: done / S.cat.length, estado, obs: ob, obsPend};
-    }).sort((a,b) => a.numero - b.numero);
+      return {...o, serie: o.serie || SERIE0, cod: codDe(o), items: its, total: S.cat.length, done, sin, abiertos, pct: done / S.cat.length, estado, obs: ob, obsPend};
+    }).sort(ordenOpp);
 
     // Firma de pago: solo cuentan los Check List y PDI con responsable y FECHA DE ENTREGA (dosificado al operador).
     // Lo que no tiene fecha no se vincula a nadie. Tampoco las observaciones sin fecha de detección.
@@ -2309,31 +2380,31 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
       S.cat.forEach(c => {
         const it = o.items[c.id]; if(!it?.responsable || it.estado === 0) return;
         if(!it.entrega){ if(it.estado != null) DOC.sinFecha++; return; }
-        const P = touch(it.responsable, o.numero), r = P.opps.get(o.numero);
+        const P = touch(it.responsable, o.cod), r = P.opps.get(o.cod);
         let est, d = null;
         if(it.recepcion){ est = "Devuelto"; d = dias(it.entrega, it.recepcion); }
         else if(it.estado === 3) est = cfg.exigirRecepcion ? "Falta fecha" : "Devuelto";
         else if(it.estado === 2) est = "Falta fecha";
         else { est = "Por devolver"; d = dias(it.entrega, t); }
         const fuera = d != null && d > cfg.plazoEje, debe = est === "Por devolver" || (est === "Falta fecha" && cfg.exigirRecepcion);
-        P.docs.push({opp: o.numero, item: c.id, nombre: c.nombre, entrega: it.entrega, recepcion: it.recepcion || null, dias: d, est, fuera, debe});
+        P.docs.push({opp: o.cod, item: c.id, nombre: c.nombre, entrega: it.entrega, recepcion: it.recepcion || null, dias: d, est, fuera, debe});
         DOC.n++;
         if(est === "Devuelto"){ DOC.dev++; if(d != null){ DOC.sumDias += d; if(!fuera) DOC.aTiempo++; } }
         if(est === "Por devolver"){ DOC.porDev++; if(fuera) DOC.fueraPlazo++; }
         if(est === "Falta fecha") DOC.falta++;
-        if(debe) r.why.push(`OPP ${o.numero}: ${c.id} ${est === "Por devolver" ? `por devolver desde el ${fmtD(it.entrega)} (${d} d)` : "devuelto sin fecha de devolución"}`);
+        if(debe) r.why.push(`${o.cod}: ${c.id} ${est === "Por devolver" ? `por devolver desde el ${fmtD(it.entrega)} (${d} d)` : "devuelto sin fecha de devolución"}`);
       });
-      o.obs.forEach(x => { if(!x.fechaObs || x.estado !== "Pendiente") return; const P = touch(x.responsable, o.numero); if(P) P.opps.get(o.numero).why.push(`OPP ${o.numero}: observación pendiente — ${x.motivo}`); });
+      o.obs.forEach(x => { if(!x.fechaObs || x.estado !== "Pendiente") return; const P = touch(x.responsable, o.cod); if(P) P.opps.get(o.cod).why.push(`${o.cod}: observación pendiente — ${x.motivo}`); });
     });
     DOC.prom = DOC.dev ? DOC.sumDias / DOC.dev : null; DOC.pctATiempo = DOC.dev ? DOC.aTiempo / DOC.dev : null;
-    const oppEstado = new Map(opps.map(o => [o.numero, o.estado]));
+    const oppEstado = new Map(opps.map(o => [o.cod, o.estado]));
     const pago = [];
     pm.forEach((P, k) => {
       let ok = 0, proc = 0, ret = 0; const why = [];
       P.opps.forEach((r, num) => {
         if(r.why.length){ r.st = "RET"; ret++; why.push(...r.why); }
         else if(!cfg.soloCompletada || oppEstado.get(num) === "COMPLETADO"){ r.st = "OK"; ok++; }
-        else { r.st = "PROC"; proc++; why.push(`OPP ${num}: aún en proceso`); }
+        else { r.st = "PROC"; proc++; why.push(`${num}: aún en proceso`); }
       });
       const p = pers.get(k);
       const firma = p ? p.pagaMargen !== false : !NO_PAGO_AREAS.includes(k) && !k.includes("comercial");
@@ -2343,7 +2414,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
       else if(ret) dec = "RETENER";
       else if(ok) dec = "FIRMAR PAGO";
       else dec = "EN PROCESO";
-      const ds = P.docs.sort((a, b) => b.debe - a.debe || b.opp - a.opp || a.item.localeCompare(b.item, "es", {numeric:true}));
+      const ds = P.docs.sort((a, b) => b.debe - a.debe || String(b.opp).localeCompare(String(a.opp), "es", {numeric:true}) || a.item.localeCompare(b.item, "es", {numeric:true}));
       const dv = ds.filter(x => x.est === "Devuelto" && x.dias != null);
       pago.push({nombre: P.nombre, esp: p?.especialidad || "", registrado: !!p, paga: firma, ok, proc, ret, dec, why, opps: P.opps, docs: ds,
         nDocs: ds.length, nDev: ds.filter(x => x.est === "Devuelto").length, nPorDev: ds.filter(x => x.est === "Por devolver").length,
@@ -2354,10 +2425,11 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     pago.sort((a,b) => b.ret - a.ret || b.nPorDev - a.nPorDev || a.nombre.localeCompare(b.nombre));
     const retPorOpp = new Map();
     pago.forEach(p => p.opps.forEach((r, num) => { if(r.st === "RET") retPorOpp.set(num, (retPorOpp.get(num)||0) + 1) }));
-    opps.forEach(o => { o.deudores = retPorOpp.get(o.numero) || 0; o.liberada = o.estado === "COMPLETADO" && !o.obsPend.length && !o.deudores; });
+    opps.forEach(o => { o.deudores = retPorOpp.get(o.cod) || 0; o.liberada = o.estado === "COMPLETADO" && !o.obsPend.length && !o.deudores; });
     const ent = a => a.filter(p => p.estado === "ENTREGADO").length;
     // Producción es la fuente de responsables y fechas: FDV y Posventa los toman cuando no registran los suyos.
-    const {prod, prodBy, prodByNum} = prodModel(t);
+    // Producción ya no se usa en esta página (área de Calidad): sus datos quedan guardados, pero no se leen.
+    const {prod, prodBy, prodByNum} = {prod: [], prodBy: new Map(), prodByNum: new Map()};
     const fdvNums = new Set(S.fdv.map(f => f.numero));
     const fdvSrc = [...S.fdv, ...prod.filter(p => p.tipo === "OPP" && !p.entregada && !fdvNums.has(p.numero)).map(p => ({numero:p.numero, piezas:[], virtual:true}))];
     const ef = (own, alt) => own ? [own, ""] : alt ? [alt, "Producción"] : ["", ""];
@@ -2371,11 +2443,11 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
         estructuristaEf, estSrc, decoradorEf, decSrc, fechaEstEf, fEstSrc, fechaDecEf, fDecSrc, modeloEf: f.modelo || pr?.modelo || "", chasisEf: f.chasis || pr?.chasis || ""};
     }).sort((a,b) => a.numero - b.numero);
     const fdvBy = new Map(fdv.map(f => [f.numero, f]));
-    opps.forEach(o => o.fdv = fdvBy.get(o.numero) || null);
+    opps.forEach(o => o.fdv = o.serie === SERIE0 ? fdvBy.get(o.numero) || null : null);
 
     // Posventa: estado de garantía, costos y responsable de fabricación de cada reclamo.
     canonCache = new Map();
-    const oppByNum = new Map(opps.map(o => [o.numero, o]));
+    const oppByNum = new Map(opps.filter(o => o.serie === SERIE0).map(o => [o.numero, o]));
     const garSt = f => !f ? "SIN DATOS" : f >= t ? "VIGENTE" : "VENCIDA";
     // Unidades que Producción ya entregó pero Posventa aún no registra: aparecen con su garantía calculada.
     const pvIds = new Set(S.pv.map(u => u.op || u.id));
@@ -2395,7 +2467,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
         costo: costos.reduce((s,c) => s + (Number(c.total)||0), 0)};
     }).sort((a,b) => a.serie.localeCompare(b.serie) || (a.num||0) - (b.num||0));
     const pvBy = new Map(pv.map(u => [u.op, u]));
-    opps.forEach(o => o.pv = pvBy.get("OPP-" + String(o.numero).padStart(2,"0")) || null);
+    opps.forEach(o => o.pv = pvBy.get(o.cod) || null);
     prod.forEach(p => { if(p.tipo !== "OPP") return; p.fdvL = fdvBy.get(p.numero) || null; p.oppL = oppByNum.get(p.numero) || null; p.pvL = pvBy.get("OPP-" + pad2(p.numero)) || null; });
     M = {opps, obs, pago, pers, fdv, fdvBy, pv, pvBy, prod, prodBy, prodByNum, docs: DOC};
     const au = audModel(t); M.aud = au.aud; M.audSeguidas = au.seguidas;
@@ -2437,7 +2509,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     sub("usuarios", r => { S.usuarios = r; cargado("u"); });
     db.collection("altas").onSnapshot(s => { S.altas = s.docs.map(x => ({id:x.id, ...x.data()})); cargado("a"); renderAll(); }, () => cargado("a"));
     db.collection("config").onSnapshot(s => {
-      s.docs.forEach(x => { const v = x.data(); if(x.id === "general") S.cfg = {...CFG0, ...v}; if(x.id === "catalogo" && Array.isArray(v.items)) S.cat = v.items; if(x.id === "fdvPlantillas") S.plant = v.modelos || {}; if(x.id === "record") S.record = v.items || []; if(x.id === "acceso") S.acceso = v; if(x.id === "alertas") S.alertas = {...AL0, ...v}; });
+      s.docs.forEach(x => { const v = x.data(); if(x.id === "general") S.cfg = {...CFG0, ...v}; if(x.id === "catalogo" && Array.isArray(v.items)) S.cat = v.items; if(x.id === "fdvPlantillas") S.plant = v.modelos || {}; if(x.id === "record") S.record = v.items || []; if(x.id === "acceso") S.acceso = v; if(x.id === "alertas") S.alertas = {...AL0, ...v}; if(x.id === "series") S.series = {actual: v.actual || SERIE0, lista: Array.isArray(v.lista) ? v.lista : [SERIE0]}; });
       renderAll();
     }, err);
   });
@@ -2450,7 +2522,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
   function renderAll(){
     compute();
     renderPanel(); renderOppGrid(); if(curOpp != null) renderOppDetail(); renderObs(); renderFdv(); if(curFdv != null) renderFdvDetail(); renderPv(); if(curPv != null) renderPvDetail(); renderProd(); if(curProd != null) renderProdDetail(); renderAlertas(); renderUsers(); renderPago(); renderAcuerdos(); renderChasis(); renderAud(); renderPers(); if(curPers != null) renderPersDetail(); renderStatic(); applyAccess(); renderMio();
-    for(const fn of [renderMes, renderChasisTab, renderHerr]){ try{ fn(); }catch(err){ console.error(err); } }
+    for(const fn of [renderMes, renderChasisTab, renderHerr, renderTiempos, renderSeries]){ try{ fn(); }catch(err){ console.error(err); } }
     kpiCero();
   }
   // Rojo, naranja y verde solo cuando hay algo que atender: un indicador en cero se ve neutro.
@@ -2501,9 +2573,9 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     $("#warnBox").hidden = !w.length; $("#warnBox").innerHTML = w.map(esc).join("<br>");
     const by = new Map(); obs.forEach(o => { if(!o.responsable) return; const k = o.responsable.trim(); const v = by.get(k) || {p:0,r:0}; o.estado==="Pendiente"?v.p++:v.r++; by.set(k,v) });
     bars($("#barsResp"), [...by].map(([name,v]) => ({name, go:{vista:"obs", resp:name}, total:v.p+v.r, parts:[[v.p,"bad"],[v.r,""]], label:`${v.p+v.r}${v.p?` (${v.p}p)`:""}`})).sort((a,b)=>b.total-a.total).slice(0,10));
-    bars($("#barsOpp"), proc.map(o => ({name:`OPP ${o.numero} · ${o.marca}`, go:{vista:"opp", opp:o.numero}, total:1, parts:[[o.pct,"ok"]], label:Math.round(o.pct*100)+"%"})));
+    bars($("#barsOpp"), proc.map(o => ({name:`${o.cod} · ${o.marca}`, go:{vista:"opp", opp:o.cod}, total:1, parts:[[o.pct,"ok"]], label:Math.round(o.pct*100)+"%"})));
     const old = pend.filter(o=>o.fechaObs).sort((a,b) => b.demora - a.demora).slice(0,8);
-    $("#tbOld").innerHTML = old.length ? old.map(o => `<tr><td class="num"><button class="link" data-goopp="${o.opp}">${o.opp}</button></td><td>${esc(itemLabel(o))}</td><td>${esc(o.responsable||"—")}</td><td class="num">${fmtD(o.fechaObs)}</td><td class="num ${o.fuera?"over":""}">${o.demora}</td><td>${esc(o.motivo)}</td></tr>`).join("") : `<tr><td colspan="6" class="empty">No hay observaciones abiertas.</td></tr>`;
+    $("#tbOld").innerHTML = old.length ? old.map(o => `<tr><td class="num"><button class="link" data-goopp="${o.cod}">${o.cod}</button></td><td>${esc(itemLabel(o))}</td><td>${esc(o.responsable||"—")}</td><td class="num">${fmtD(o.fechaObs)}</td><td class="num ${o.fuera?"over":""}">${o.demora}</td><td>${esc(o.motivo)}</td></tr>`).join("") : `<tr><td colspan="6" class="empty">No hay observaciones abiertas.</td></tr>`;
     $("#asOf").textContent = "Actualizado " + new Date().toLocaleString("es",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"});
   }
 
@@ -2511,44 +2583,43 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
   ["#qo","#fo","#fo2","#fso"].forEach(s => $(s).addEventListener("input", renderOppGrid));
   // Prioridad: en proceso antes que sin iniciar y completadas; dentro, más observaciones pendientes, entrega más cercana y menos avance.
   const ORD_EST = {"EN PROCESO":0, "SIN INICIAR":1, "COMPLETADO":2};
-  const entregaDe = o => { const p = M.prodByNum.get(o.numero); return p && !p.entregada && p.fin ? p.fin : "9999"; };
-  const prioOpp = (a, b) => (ORD_EST[a.estado] ?? 1) - (ORD_EST[b.estado] ?? 1) || b.obsPend.length - a.obsPend.length || entregaDe(a).localeCompare(entregaDe(b)) || a.pct - b.pct || b.numero - a.numero;
+    const prioOpp = (a, b) => (ORD_EST[a.estado] ?? 1) - (ORD_EST[b.estado] ?? 1) || b.obsPend.length - a.obsPend.length || a.pct - b.pct || ordenOpp(b, a);
   function renderOppGrid(){
     const q = key($("#qo").value), f = $("#fo").value, f2 = $("#fo2").value;
     const list = M.opps.filter(o => (!f || o.estado === f) && (!f2 || (f2==="obs" ? o.obsPend.length : f2==="lib" ? o.liberada : o.sin && o.estado!=="SIN INICIAR")) &&
-      (!q || [o.numero, o.marca, o.modelo, o.color, ...Object.values(o.items).map(i=>i.responsable)].join(" ").toLowerCase().includes(q)));
+      (!q || [o.cod, o.numero, o.marca, o.modelo, o.color, ...Object.values(o.items).map(i=>i.responsable)].join(" ").toLowerCase().includes(q)));
     const g = $("#oppGrid"), prio = $("#fso").value === "prio";
-    if(prio) list.sort(prioOpp); else list.sort((a, b) => a.numero - b.numero);
+    if(prio) list.sort(prioOpp); else list.sort((a, b) => ordenOpp(b, a));
     if(!M.opps.length){ g.innerHTML = `<div class="empty">Aún no hay OPP. Crea la primera con “+ Nueva OPP”.</div>`; return; }
     let sep = false;
     g.innerHTML = list.length ? list.map(o => (prio && !sep && o.estado === "COMPLETADO" && list[0].estado !== "COMPLETADO" && (sep = true) ? `<div class="grid-sep">Completadas · ${list.filter(x => x.estado === "COMPLETADO").length}</div>` : "") + `<button class="opp" data-opp="${o.numero}">
-      <span class="top"><span class="no">OPP ${String(o.numero).padStart(2,"0")}</span>${pillEstado(o.estado)}</span>
+      <span class="top"><span class="no">${o.cod}</span>${pillEstado(o.estado)}</span>
       <span class="veh">${esc([o.marca,o.modelo,o.color].filter(Boolean).join(" · "))}</span>
       <span class="prog"><span style="width:${o.pct*100}%"></span></span>
       <span class="foot"><span class="det num">${o.done}/${o.total}</span>${o.obsPend.length?`<span class="pill p-bad">${o.obsPend.length} obs. pend.</span>`:""}${o.deudores?`<span class="pill p-warn">${o.deudores} con deuda</span>`:""}${o.liberada?`<span class="pill p-ok">Liberada</span>`:""}</span>
     </button>`).join("") : `<div class="empty">Ninguna OPP coincide con el filtro.</div>`;
   }
   const pillEstado = e => `<span class="pill ${e==="COMPLETADO"?"p-ok":e==="EN PROCESO"?"p-warn":"p-na"}">${e}</span>`;
-  $("#oppGrid").addEventListener("click", e => { const b = e.target.closest("[data-opp]"); if(b) openOpp(Number(b.dataset.opp)); });
+  $("#oppGrid").addEventListener("click", e => { const b = e.target.closest("[data-opp]"); if(b) openOpp(b.dataset.opp); });
   let pendDelOpp = false;
   function openOpp(n){ curOpp = n; pendDelOpp = false; $("#editOppBox").hidden = true; $("#oppList").hidden = true; $("#oppDetail").hidden = false; renderOppDetail(); window.scrollTo({top:0}); }
   $("#btnBack").onclick = () => { curOpp = null; $("#oppDetail").hidden = true; $("#oppList").hidden = false; };
 
   function renderOppDetail(){
-    const o = M.opps.find(x => x.numero === curOpp); if(!o){ $("#btnBack").click(); return; }
-    $("#dTitle").textContent = `OPP ${String(o.numero).padStart(2,"0")} · ${[o.marca,o.modelo,o.color].filter(Boolean).join(" · ")}`;
+    const o = M.opps.find(x => x.cod === curOpp); if(!o){ $("#btnBack").click(); return; }
+    $("#dTitle").textContent = `${o.cod} · ${[o.marca,o.modelo,o.color].filter(Boolean).join(" · ")}`;
     $("#dEstado").innerHTML = pillEstado(o.estado);
-    $("#dStrip").innerHTML = areaStrip(o.numero, "opp"); renderChasisDet(o);
-    const nObsOpp = S.obs.filter(x => x.opp === o.numero).length;
+    $("#dStrip").innerHTML = ""; renderChasisDet(o);
+    const nObsOpp = o.obs.length;
     $("#dOppAcc").innerHTML = (can("calidad") ? `<button class="btn sm" data-oa="edit">Editar OPP</button>` : "") +
-      (!ACC.admin ? "" : pendDelOpp ? `<span class="confirm">¿Eliminar la OPP ${o.numero}${nObsOpp ? ` y sus ${nObsOpp} observaciones` : ""}? No se puede deshacer. <button class="btn sm danger" data-oa="delyes">Sí, eliminar</button><button class="btn sm" data-oa="delno">No</button></span>` : `<button class="btn sm danger" data-oa="ask">Eliminar OPP</button>`);
+      (!ACC.admin ? "" : pendDelOpp ? `<span class="confirm">¿Eliminar la ${o.cod}${nObsOpp ? ` y sus ${nObsOpp} observaciones` : ""}? No se puede deshacer. <button class="btn sm danger" data-oa="delyes">Sí, eliminar</button><button class="btn sm" data-oa="delno">No</button></span>` : `<button class="btn sm danger" data-oa="ask">Eliminar OPP</button>`);
     $("#dBadges").innerHTML = (o.liberada ? `<span class="pill p-ok">Liberada: puede pasar de área</span>` : `<span class="pill p-warn">No liberada</span>`);
-    const sugs = S.cat.filter(c => !o.items[c.id]?.responsable && prodResp(o.numero, CAT_A_PROD[c.area]));
+    const sugs = [];
     if(sugs.length && can("calidad")){
       $("#dBadges").insertAdjacentHTML("beforeend", `<button class="btn sm" id="btnApplyResp" title="Usa los responsables que Producción asignó a cada área">Completar ${sugs.length} responsables desde Producción</button>`);
       $("#btnApplyResp").onclick = async () => {
-        const raw = S.opps.find(x => x.numero === o.numero); if(!raw) return; const {id, ...rest} = raw, items = JSON.parse(JSON.stringify(raw.items || {}));
-        sugs.forEach(c => { items[c.id] = {...(items[c.id] || {}), responsable: prodResp(o.numero, CAT_A_PROD[c.area])}; });
+        const raw = S.opps.find(x => codDe(x) === o.cod); if(!raw) return; const {id, ...rest} = raw, items = JSON.parse(JSON.stringify(raw.items || {}));
+        sugs.forEach(c => { items[c.id] = {...(items[c.id] || {}), responsable: ""}; });
         try{ await put("opps", id, {...rest, items, actualizadoEn: new Date().toISOString()}); }catch(err){ fail(err, "los responsables"); }
       };
     }
@@ -2583,7 +2654,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
         <td><input type="date" data-id="${c.id}" data-f="recepcion" value="${it.recepcion||""}" aria-label="Fecha de recepción"></td>
         <td class="num ${ej!=null && ej > S.cfg.plazoEje ? "over" : ""}">${ej==null?"—":ej+" d"}${!it.recepcion && ej!=null?' <span class="det">(abierto)</span>':""}</td>
         <td class="num">${(ci => !ci ? "—" : ci.sinDev ? '<span class="pill p-bad">Sin devolver</span>' : `${ci.des != null ? ci.des + " d" : "—"}${ci.late ? ' <span class="pill p-warn">Tarde</span>' : ""}`)(o.ch.it[c.id])}</td>
-        <td><input data-id="${c.id}" data-f="responsable" list="dlPersonal" value="${esc(it.responsable||"")}" placeholder="${esc(prodResp(o.numero, CAT_A_PROD[c.area]))}" aria-label="Responsable" style="min-width:150px"></td>
+        <td><input data-id="${c.id}" data-f="responsable" list="dlPersonal" value="${esc(it.responsable||"")}" placeholder="Responsable" aria-label="Responsable" style="min-width:150px"></td>
         <td class="num">${nObs.length ? `<span class="${nPend?"over":""}">${nObs.length}${nPend?` (${nPend}p)`:""}</span>` : "0"}</td>
         <td><span class="pill ${pc}">${pl}</span></td></tr>`;
     });
@@ -2593,7 +2664,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
   }
   $("#tbItems").addEventListener("change", async e => {
     const el = e.target; if(!el.dataset.f) return;
-    const raw = S.opps.find(x => x.numero === curOpp); if(!raw) return;
+    const raw = S.opps.find(x => codDe(x) === curOpp); if(!raw) return;
     const items = JSON.parse(JSON.stringify(raw.items || {}));
     const it = items[el.dataset.id] || {};
     let v = el.value.trim();
@@ -2608,52 +2679,55 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
   /* Editar o eliminar la OPP (eliminar solo administradores) */
   $("#dOppAcc").addEventListener("click", async e => {
     const k = e.target.closest("[data-oa]")?.dataset.oa; if(!k) return;
-    const raw = S.opps.find(x => x.numero === curOpp); if(!raw) return;
+    const raw = S.opps.find(x => codDe(x) === curOpp); if(!raw) return;
     if(k === "edit"){
-      $("#oe-num").value = raw.numero; $("#oe-marca").value = raw.marca || ""; $("#oe-modelo").value = raw.modelo || ""; $("#oe-color").value = raw.color || "";
+      llenarSeries($("#oe-serie"), raw.serie || SERIE0); $("#oe-num").value = raw.numero; $("#oe-marca").value = raw.marca || ""; $("#oe-modelo").value = raw.modelo || ""; $("#oe-color").value = raw.color || "";
       $("#editOppBox").hidden = false; $("#oe-marca").focus(); return;
     }
     if(k === "ask"){ pendDelOpp = true; renderOppDetail(); return; }
     if(k === "delno"){ pendDelOpp = false; renderOppDetail(); return; }
     if(k === "delyes"){
-      pendDelOpp = false; const n = raw.numero;
+      pendDelOpp = false; const c = codDe(raw);
       try{
-        for(const ob of S.obs.filter(x => x.opp === n)) await del("observaciones", ob.id);
+        for(const ob of S.obs.filter(x => codObs(x) === c)) await del("observaciones", ob.id);
         await del("opps", raw.id);
-        toast(`OPP ${n} eliminada`); $("#btnBack").click();
+        toast(`${c} eliminada`); $("#btnBack").click();
       }catch(err){ fail(err, "la OPP"); }
     }
   });
   $("#btnCancelOppEd").onclick = () => $("#editOppBox").hidden = true;
   $("#fOppEd").addEventListener("submit", async e => {
     e.preventDefault();
-    const raw = S.opps.find(x => x.numero === curOpp); if(!raw) return;
-    const n = Number($("#oe-num").value), viejo = raw.numero;
+    const raw = S.opps.find(x => codDe(x) === curOpp); if(!raw) return;
+    const n = Number($("#oe-num").value), serie = $("#oe-serie").value || SERIE0, viejo = codDe(raw), nuevo = codOpp(serie, n);
     if(!Number.isInteger(n) || n < 1){ fail({message:"el número de OPP no es válido"}, "la OPP"); return; }
-    if(n !== viejo && S.opps.some(o => o.numero === n)){ fail({message:`la OPP ${n} ya existe`}, "la OPP"); return; }
+    if(nuevo !== viejo && S.opps.some(o => codDe(o) === nuevo)){ fail({message:`la ${nuevo} ya existe`}, "la OPP"); return; }
     const {id, ...rest} = raw;
-    const data = {...rest, numero:n, marca:$("#oe-marca").value.trim().toUpperCase(), modelo:$("#oe-modelo").value.trim().toUpperCase(), color:$("#oe-color").value.trim().toUpperCase(), actualizadoEn:new Date().toISOString()};
+    const data = {...rest, serie, numero:n, marca:$("#oe-marca").value.trim().toUpperCase(), modelo:$("#oe-modelo").value.trim().toUpperCase(), color:$("#oe-color").value.trim().toUpperCase(), actualizadoEn:new Date().toISOString()};
     $("#btnSaveOppEd").disabled = true;
     try{
-      if(n === viejo) await put("opps", id, data);
+      if(nuevo === viejo) await put("opps", id, data);
       else {
-        curOpp = n;
-        await put("opps", "opp-" + String(n).padStart(3,"0"), data);
-        for(const ob of S.obs.filter(x => x.opp === viejo)){ const {id: oid, ...r} = ob; await put("observaciones", oid, {...r, opp:n}); }
+        curOpp = nuevo;
+        await put("opps", idOpp(serie, n), data);
+        for(const ob of S.obs.filter(x => codObs(x) === viejo)){ const {id: oid, ...r} = ob; await put("observaciones", oid, {...r, serie, opp:n}); }
         await del("opps", id);
-        toast(`OPP ${viejo} ahora es la OPP ${n}`);
+        toast(`${viejo} ahora es la ${nuevo}`);
       }
       $("#editOppBox").hidden = true;
     }catch(err){ fail(err, "la OPP"); }
     $("#btnSaveOppEd").disabled = false;
   });
   $("#btnObsOpp").onclick = () => { show("obs"); openObs(null, curOpp); };
-  $("#btnNuevaOpp").onclick = () => { $("#formOppBox").hidden = false; $("#o-num").value = (Math.max(0, ...S.opps.map(o=>o.numero)) + 1); $("#o-marca").focus(); };
+  // La serie propone la del año (la configura el administrador) y el número siguiente dentro de esa serie.
+  const sigNumero = serie => Math.max(0, ...S.opps.filter(o => (o.serie || SERIE0) === serie).map(o => o.numero)) + 1;
+  $("#btnNuevaOpp").onclick = () => { $("#formOppBox").hidden = false; llenarSeries($("#o-serie"), serieActual()); $("#o-num").value = sigNumero(serieActual()); $("#o-marca").focus(); };
+  $("#o-serie").addEventListener("change", () => $("#o-num").value = sigNumero($("#o-serie").value));
   $("#btnCancelOpp").onclick = () => $("#formOppBox").hidden = true;
   $("#fOpp").addEventListener("submit", async e => {
-    e.preventDefault(); const n = Number($("#o-num").value);
-    if(S.opps.some(o => o.numero === n)){ fail({message:`la OPP ${n} ya existe`}, "la OPP"); return; }
-    try{ await put("opps", "opp-" + String(n).padStart(3,"0"), {numero:n, marca:$("#o-marca").value.trim().toUpperCase(), modelo:$("#o-modelo").value.trim().toUpperCase(), color:$("#o-color").value.trim().toUpperCase(), items:{}, creadoEn:new Date().toISOString()});
+    e.preventDefault(); const n = Number($("#o-num").value), serie = $("#o-serie").value || serieActual(), c = codOpp(serie, n);
+    if(S.opps.some(o => codDe(o) === c)){ fail({message:`la ${c} ya existe`}, "la OPP"); return; }
+    try{ await put("opps", idOpp(serie, n), {serie, numero:n, marca:$("#o-marca").value.trim().toUpperCase(), modelo:$("#o-modelo").value.trim().toUpperCase(), color:$("#o-color").value.trim().toUpperCase(), items:{}, creadoEn:new Date().toISOString()});
       $("#formOppBox").hidden = true; e.target.reset(); }
     catch(err){ fail(err, "la OPP"); }
   });
@@ -2662,15 +2736,17 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
   const pillObs = o => o.estado === "Resuelto" ? `<span class="pill ${o.fuera?"p-warn":"p-ok"}">Resuelto${o.fuera?" tarde":""}</span>` : `<span class="pill p-bad">Pendiente${o.fuera?" · fuera de plazo":""}</span>`;
   ["#qb","#fbo","#fbr","#fbe"].forEach(s => $(s).addEventListener("input", renderObs));
   function renderObs(){
-    const q = key($("#qb").value), fo = Number($("#fbo").value) || null, fr = $("#fbr").value, fe = $("#fbe").value;
-    const list = M.obs.filter(o => (!fo || o.opp === fo) && (!fr || (o.responsable||"").trim() === fr) &&
+    const q = key($("#qb").value), fr = $("#fbr").value, fe = $("#fbe").value;
+    // OPP: "OPQ-5" busca esa exacta; solo "5" busca el número 5 en cualquier serie.
+    const foTxt = $("#fbo").value.trim(), foNum = /^\d+$/.test(foTxt) ? Number(foTxt) : null, foCod = foTxt && foNum == null ? parseCod(foTxt) : null;
+    const list = M.obs.filter(o => (!foTxt || (foNum != null ? o.opp === foNum : o.cod === foCod)) && (!fr || (o.responsable||"").trim() === fr) &&
       (!fe || (fe==="fuera" ? o.fuera : fe==="sinresp" ? !o.responsable : fe==="sin6m" ? !o.m6 : fe==="sinacc" ? !o.accion : o.estado === fe)) &&
-      (!q || [o.motivo, o.responsable, itemLabel(o), o.opp].join(" ").toLowerCase().includes(q)))
+      (!q || [o.motivo, o.responsable, itemLabel(o), o.cod].join(" ").toLowerCase().includes(q)))
       .sort((a,b) => (a.estado===b.estado?0:a.estado==="Pendiente"?-1:1) || (b.fechaObs||"").localeCompare(a.fechaObs||""));
     const tb = $("#tbObs");
     if(!list.length){ tb.innerHTML = `<tr><td colspan="9" class="empty">${M.obs.length ? "Ninguna observación coincide." : "Aún no hay observaciones registradas."}</td></tr>`; return; }
     tb.innerHTML = list.map(o => `<tr>
-      <td class="num"><button class="link" data-goopp="${o.opp}">${o.opp}</button></td>
+      <td class="num"><button class="link" data-goopp="${o.cod}">${o.cod}</button></td>
       <td style="max-width:260px">${esc(itemLabel(o))}</td>
       <td>${o.responsable ? esc(o.responsable) : '<span class="pill p-warn">Sin responsable</span>'}</td>
       <td class="num">${fmtD(o.fechaObs)}</td><td style="min-width:200px">${esc(o.motivo)}</td>
@@ -2691,7 +2767,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
   });
   function openObs(o, opp){
     editObsId = o?.id || null;
-    $("#b-opp").value = o?.opp ?? opp ?? ""; $("#b-item").value = o?.item || (o?.itemLibre ? "otro" : "CL-1");
+    const cAbre = o ? codObs(o) : parseCod(opp); llenarSeries($("#b-serie"), cAbre ? cAbre.split("-")[0] : serieActual()); $("#b-opp").value = cAbre ? Number(cAbre.split("-")[1]) : ""; $("#b-item").value = o?.item || (o?.itemLibre ? "otro" : "CL-1");
     $("#b-libre").value = o?.itemLibre || ""; $("#b-libreBox").hidden = $("#b-item").value !== "otro";
     $("#b-resp").value = o?.responsable || ""; $("#b-fobs").value = o?.fechaObs || hoy(); $("#b-fsub").value = o?.fechaSub || ""; $("#b-mot").value = o?.motivo || "";
     $("#b-m6").value = o?.m6 || ""; $("#b-pdca").value = o?.pdca || "";
@@ -2703,8 +2779,8 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
   }
   $("#b-item").addEventListener("change", () => $("#b-libreBox").hidden = $("#b-item").value !== "otro");
   // Al elegir OPP + ítem, propone el responsable registrado en la matriz.
-  ["#b-opp","#b-item"].forEach(s => $(s).addEventListener("change", () => {
-    if($("#b-resp").value) return; const o = S.opps.find(x => x.numero === Number($("#b-opp").value));
+  ["#b-serie","#b-opp","#b-item"].forEach(s => $(s).addEventListener("change", () => {
+    if($("#b-resp").value) return; const o = S.opps.find(x => codDe(x) === codOpp($("#b-serie").value, $("#b-opp").value));
     const r = o?.items?.[$("#b-item").value]?.responsable; if(r) $("#b-resp").value = r;
   }));
   $("#btnNuevaObs").onclick = () => openObs(null);
@@ -2715,7 +2791,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     // Conserva los campos que no están en el formulario y reemplaza los que sí.
     const prev = editObsId ? S.obs.find(x => x.id === editObsId) : null;
     const {id: _pid, item: _pi, itemLibre: _pl, ...base} = prev || {};
-    const data = {...base, opp:Number($("#b-opp").value), responsable:$("#b-resp").value.trim(), fechaObs:$("#b-fobs").value, fechaSub:$("#b-fsub").value || null, motivo:$("#b-mot").value.trim()};
+    const data = {...base, serie:$("#b-serie").value || SERIE0, opp:Number($("#b-opp").value), responsable:$("#b-resp").value.trim(), fechaObs:$("#b-fobs").value, fechaSub:$("#b-fsub").value || null, motivo:$("#b-mot").value.trim()};
     if(it === "otro") data.itemLibre = $("#b-libre").value.trim() || "Otro"; else data.item = it;
     const porques = [1,2,3,4,5].map(i => $("#b-p" + i).value.trim());
     while(porques.length && !porques[porques.length - 1]) porques.pop();
@@ -2760,7 +2836,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     const f = M.fdvBy.get(curFdv), o = M.opps.find(x => x.numero === curFdv);
     $("#fTitle").textContent = `OPP ${String(curFdv).padStart(2,"0")} · Piezas FDV`;
     $("#fBadges").innerHTML = (o ? `${pillEstado(o.estado)} <span class="pill p-info">Calidad: ${o.done}/${o.total} Check List/PDI</span> <button class="btn sm" id="fGoOpp">Ver entrega OPP</button>` : `<span class="pill p-na">Sin registro en Entrega OPP</span>`);
-    if(o) $("#fGoOpp").onclick = () => { show("opp"); openOpp(o.numero); };
+    if(o) $("#fGoOpp").onclick = () => { show("opp"); openOpp(o.cod); };
     if(fillProg || !document.activeElement?.closest("#fProg")){
       const src = f || {modelo: o ? o.modelo : "", chasis: o ? o.marca : ""};
       $("#g-modelo").value = src.modelo||""; $("#g-chasis").value = src.chasis||""; $("#g-est").value = src.estructurista||""; $("#g-fest").value = src.fechaEst||"";
@@ -3080,7 +3156,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
       if(u.virtual) add(2, "Posventa", `${u.op} salió de planta el ${fmtD(u.inicioGar)} y aún no se registra en Posventa.`, {vista:"pv", unidad:u.op});
       if(u.garE === "VIGENTE" && u.finGarElec && dias(t, u.finGarElec) <= 15) add(1, "Posventa", `${u.op}: la garantía eléctrica vence el ${fmtD(u.finGarElec)}. Programa la llamada de revisión.`, {vista:"pv", unidad:u.op});
     });
-    opps.forEach(o => { grp = "OPP " + o.numero; if(o.ch.fuera) add(o.chasisSalida ? 3 : 2, "Calidad", `OPP ${o.numero}: el bus salió el ${fmtD(o.ch.salida)} y faltan devolver ${o.ch.fuera} Check List o PDI.`, {vista:"opp", opp:o.numero}); });
+    opps.forEach(o => { grp = o.cod; if(o.ch.fuera) add(o.chasisSalida ? 3 : 2, "Calidad", `${o.cod}: el bus salió el ${fmtD(o.ch.salida)} y faltan devolver ${o.ch.fuera} Check List o PDI.`, {vista:"opp", opp:o.cod}); });
     for(let i = al.length - 1; i >= 0; i--) if(al[i].area === "FDV" || al[i].area === "Posventa") al.splice(i, 1);
     grp = "Auditorías";
     X.audSeguidas.forEach(x => add(3, "Calidad", `${x.area}${x.quien ? " (" + x.quien + ")" : ""} se negó ${x.n} veces seguidas a la auditoría. Última vez: ${fmtD(x.ultima)}.`, {vista:"aud"}));
@@ -3398,8 +3474,8 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     const ef = (own, alt) => own ? [own, ""] : alt ? [alt, "Producción"] : ["", ""];
     const op = new Map(); let lleg = 0, n = 0, sum = 0, antes = 0, tarde = 0, fuera = 0;
     opps.forEach(o => {
-      const pr = prodByNum.get(o.numero);
-      const [llegada, llegSrc] = ef(o.chasisLlegada, pr?.fechas[0]), [salida, salSrc] = ef(o.chasisSalida, pr?.salidaEf);
+      // Las fechas del chasis son de Calidad (las que venían de Producción se copiaron una vez a cada OPP).
+      const [llegada, llegSrc] = ef(o.chasisLlegada, null), [salida, salSrc] = ef(o.chasisSalida, null);
       const ch = {llegada, llegSrc, salida, salSrc, enPlanta: llegada ? dias(llegada, salida || t) : null, docs:0, dev:0, sum:0, antes:0, tarde:0, fuera:0, it:{}};
       if(o.chasisLlegada) lleg++;
       S.cat.forEach(c => {
@@ -3429,7 +3505,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     ].map(([k, l, v, s]) => `<div class="kpi ${k}"><span class="lbl">${l}</span><span class="val">${v}</span><span class="sub">${s}</span></div>`).join("");
     bars($("#chBars"), C.porOp.filter(v => v.prom != null).sort((a, b) => b.prom - a.prom).slice(0, 12).map(v => ({name: v.nombre, go:{vista:"pers", persona: v.nombre}, total: v.prom, parts:[[v.prom, v.tarde ? "warn" : ""]], label: `${v.prom.toFixed(0)} d${v.tarde ? ` · ${v.tarde}t` : ""}`})));
     const pend = M.opps.filter(o => o.ch.fuera).sort((a, b) => b.ch.fuera - a.ch.fuera).slice(0, 8);
-    $("#chFuera").innerHTML = pend.length ? pend.map(o => `<div class="al"><span class="sem rojo"></span><span class="area">OPP ${o.numero}</span><span>salió el ${fmtD(o.ch.salida)} y faltan ${o.ch.fuera} documento(s)</span><button class="btn sm" data-goopp="${o.numero}">Ver</button></div>`).join("") : `<div class="empty">Ningún bus salió con documentos sin devolver.</div>`;
+    $("#chFuera").innerHTML = pend.length ? pend.map(o => `<div class="al"><span class="sem rojo"></span><span class="area">${o.cod}</span><span>salió el ${fmtD(o.ch.salida)} y faltan ${o.ch.fuera} documento(s)</span><button class="btn sm" data-goopp="${o.cod}">Ver</button></div>`).join("") : `<div class="empty">Ningún bus salió con documentos sin devolver.</div>`;
   }
   function renderChasisDet(o){
     const ch = o.ch, act = document.activeElement?.id;
@@ -3443,7 +3519,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     ].map(([k, l, v, s]) => `<div class="kpi ${k}"><span class="lbl">${l}</span><span class="val">${v}</span><span class="sub">${s}</span></div>`).join("");
   }
   ["#ch-lleg", "#ch-sal"].forEach(sel => $(sel).addEventListener("change", async e => {
-    const raw = S.opps.find(x => x.numero === curOpp); if(!raw) return; const {id, ...rest} = raw;
+    const raw = S.opps.find(x => codDe(x) === curOpp); if(!raw) return; const {id, ...rest} = raw;
     const k = sel === "#ch-lleg" ? "chasisLlegada" : "chasisSalida", v = e.target.value || null;
     const next = {...rest, [k]: v};
     if(next.chasisLlegada && next.chasisSalida && next.chasisSalida < next.chasisLlegada){ toast("La salida no puede ser antes de la llegada.", "bad"); e.target.value = raw[k] || ""; return; }
@@ -3466,7 +3542,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
       if(salio && docs.length) tras = pend.length ? dias(ch.salida, t) : ultima ? Math.max(0, dias(ch.salida, ultima)) : null;
       const enPlanta = ch.llegada ? dias(ch.llegada, salio ? ch.salida : t) : null;
       const alPlanta = enPlanta != null && enPlanta > A.planta, alRet = tras != null && tras > A.ret;
-      return {o, n: o.numero, unidad: [o.marca, o.modelo, o.color].filter(Boolean).join(" · "), llegada: ch.llegada || "", llegSrc: ch.llegSrc || "",
+      return {o, n: o.cod, unidad: [o.marca, o.modelo, o.color].filter(Boolean).join(" · "), llegada: ch.llegada || "", llegSrc: ch.llegSrc || "",
         salida: salio ? ch.salida : "", salSrc: ch.salSrc || "", enPlanta, ultima, tras, pend: pend.length, pendDocs: pend.map(x => x.c.id), docs: docs.length, alPlanta, alRet, alerta: alPlanta || alRet};
     });
   }
@@ -3491,13 +3567,13 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     const q = key($("#cq").value), f = $("#cf").value;
     const list = R.filter(r => (!q || key(`${r.n} ${r.unidad}`).includes(q)) &&
       (!f || (f === "planta" ? r.llegada && !r.salida : f === "salio" ? r.salida : f === "alerta" ? r.alerta : f === "pend" ? r.salida && r.pend : !r.llegada)))
-      .sort((a, b) => b.alerta - a.alerta || (!!a.salida - !!b.salida) || b.n - a.n);
+      .sort((a, b) => b.alerta - a.alerta || (!!a.salida - !!b.salida) || ordenOpp(b.o, a.o));
     const fecha = (r, k, v, src) => {
       const own = r.o[k] || "", inh = !own && v ? `<span class="src">${esc(src || "Producción")}: ${fmtD(v)}</span>` : "";
-      return edit ? `<input type="date" data-ch="${k}" data-n="${r.n}" value="${own}" aria-label="${k === "chasisLlegada" ? "Entrada" : "Salida"} del chasis OPP ${r.n}">${inh}` : `${own ? fmtD(own) : "—"}${inh}`;
+      return edit ? `<input type="date" data-ch="${k}" data-n="${r.n}" value="${own}" aria-label="${k === "chasisLlegada" ? "Entrada" : "Salida"} del chasis ${r.n}">${inh}` : `${own ? fmtD(own) : "—"}${inh}`;
     };
     $("#tbChasis").innerHTML = list.length ? list.map(r => `<tr class="${r.alerta ? "fila-roja" : ""}">
-      <td class="num"><button class="link" data-goopp="${r.n}">OPP ${r.n}</button></td>
+      <td class="num"><button class="link" data-goopp="${r.n}">${r.n}</button></td>
       <td>${esc(r.unidad || "—")}</td>
       <td>${fecha(r, "chasisLlegada", r.llegada, r.llegSrc)}</td>
       <td>${fecha(r, "chasisSalida", r.salida, r.salSrc)}</td>
@@ -3510,7 +3586,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
   }
   $("#tbChasis").addEventListener("change", async e => {
     const el = e.target.closest("input[data-ch]"); if(!el) return;
-    const raw = S.opps.find(x => x.numero === Number(el.dataset.n)); if(!raw) return; const {id, ...rest} = raw;
+    const raw = S.opps.find(x => codDe(x) === el.dataset.n); if(!raw) return; const {id, ...rest} = raw;
     const next = {...rest, [el.dataset.ch]: el.value || null};
     if(next.chasisLlegada && next.chasisSalida && next.chasisSalida < next.chasisLlegada){ toast("La salida no puede ser antes de la entrada.", "bad"); el.value = raw[el.dataset.ch] || ""; return; }
     try{ await put("opps", id, {...next, actualizadoEn: new Date().toISOString()}); }catch(err){ fail(err, "la fecha del chasis"); }
@@ -3543,7 +3619,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
   const obsEntre = (a, b) => M.obs.filter(o => o.fechaObs && o.fechaObs >= a && o.fechaObs <= b);
   function porPersona(list){
     const m = new Map();
-    list.forEach(o => { const n = canon(o.responsable) || "Sin responsable", v = m.get(n) || {name: n, n: 0, p: 0, opps: new Set()}; v.n++; if(o.estado === "Pendiente") v.p++; v.opps.add(o.opp); m.set(n, v); });
+    list.forEach(o => { const n = canon(o.responsable) || "Sin responsable", v = m.get(n) || {name: n, n: 0, p: 0, opps: new Set()}; v.n++; if(o.estado === "Pendiente") v.p++; v.opps.add(o.cod); m.set(n, v); });
     return m;
   }
   // Check List y PDI que siguieron en manos del operador después de que su OPP salió de planta.
@@ -3641,7 +3717,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     ret.forEach(r => {
       const rojos = r.docs.filter(d => d.d > A.ret); if(!rojos.length) return;
       const c = cit.get(r.name) || {name: r.name, obs: byP.get(r.name)?.n || 0, p: byP.get(r.name)?.p || 0, docs: 0, max: 0, why: []};
-      c.docs = rojos.length; c.max = r.max; c.why.push(`retuvo ${rojos.length} Check List/PDI hasta ${r.max} días después de la salida (OPP ${[...new Set(rojos.map(d => d.opp))].join(", ")})`);
+      c.docs = rojos.length; c.max = r.max; c.why.push(`retuvo ${rojos.length} Check List/PDI hasta ${r.max} días después de la salida (${[...new Set(rojos.map(d => d.opp))].join(", ")})`);
       cit.set(r.name, c);
     });
     const citados = [...cit.values()].sort((a, b) => (b.obs + b.docs * 2) - (a.obs + a.docs * 2));
@@ -3660,10 +3736,10 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     document.querySelectorAll(".cfgRet").forEach(x => x.textContent = A.ret);
     const rk = [...byP.values()].filter(v => v.name !== "Sin responsable").sort((a, b) => b.n - a.n || b.p - a.p).slice(0, 10);
     $("#mRankObs").innerHTML = rankHTML(rk.map(v => { const d = v.n - (byPrev.get(v.name)?.n || 0);
-      return {name: v.name, v: v.n, attr: `data-rkp="${esc(v.name)}"`, sub: `${v.p} pendientes · OPP ${[...v.opps].sort((a, b) => a - b).join(", ")}`, parts: [[v.p, "b"], [v.n - v.p, ""]],
+      return {name: v.name, v: v.n, attr: `data-rkp="${esc(v.name)}"`, sub: `${v.p} pendientes · ${[...v.opps].sort((a, b) => a.localeCompare(b, "es", {numeric: true})).join(", ")}`, parts: [[v.p, "b"], [v.n - v.p, ""]],
         lbl: `${v.n}${d ? `<span class="delta ${d > 0 ? "up" : "dn"}" title="vs ${P.prevTxt}">${d > 0 ? "▲" : "▼"}${Math.abs(d)}</span>` : ""}`}; }), "Nadie tuvo observaciones en este periodo.");
     $("#mRankRet").innerHTML = rankHTML(ret.slice(0, 10).map(r => ({name: r.name, v: r.max, bad: r.max > A.ret, attr: `data-rkp="${esc(r.name)}"`,
-      sub: `${r.docs.length} doc(s) · ${r.docs.filter(d => d.pend).length} aún sin devolver · OPP ${[...new Set(r.docs.map(d => d.opp))].join(", ")}`, lbl: `${r.max} d`})),
+      sub: `${r.docs.length} doc(s) · ${r.docs.filter(d => d.pend).length} aún sin devolver · ${[...new Set(r.docs.map(d => d.opp))].join(", ")}`, lbl: `${r.max} d`})),
       "Nadie retuvo Check List después de la salida en este periodo." + (M.cx.some(r => r.salida) ? "" : " Registra las salidas de planta en la pestaña Chasis."));
     $("#mCita").innerHTML = citados.length ? citados.map(c => `<tr><td>${esc(c.name)}</td><td class="num ${c.obs >= A.minObs ? "over" : ""}">${c.obs}</td><td class="num">${c.p}</td><td class="num ${c.docs ? "over" : ""}">${c.docs}</td><td class="num ${c.max > A.ret ? "rojo" : ""}">${c.max ? c.max + " d" : "—"}</td><td>${esc(c.why.join("; "))}</td></tr>`).join("")
       : `<tr><td colspan="6" class="empty">Nadie cumple los criterios para ser citado en este periodo.</td></tr>`;
@@ -3675,7 +3751,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     else for(let i = 0; i < 7; i++){ const d = addD(P.ini, i); g.push({lbl: new Date(d + "T12:00").toLocaleDateString("es", {weekday: "short", day: "numeric"}), a: M.obs.filter(o => o.fechaObs === d).length, b: M.obs.filter(o => o.fechaSub === d).length}); }
     $("#mTrendT").textContent = mPer === "mes" ? "Observaciones por semana" : "Observaciones por día";
     $("#mTrend").innerHTML = trendSVG(g);
-    $("#mSal").innerHTML = salidas.length ? salidas.map(r => `<tr class="${r.alerta ? "fila-roja" : ""}"><td class="num"><button class="link" data-goopp="${r.n}">OPP ${r.n}</button></td><td>${esc(r.unidad || "—")}</td><td class="num">${fmtD(r.llegada)}</td><td class="num">${fmtD(r.salida)}</td>
+    $("#mSal").innerHTML = salidas.length ? salidas.map(r => `<tr class="${r.alerta ? "fila-roja" : ""}"><td class="num"><button class="link" data-goopp="${r.n}">${r.n}</button></td><td>${esc(r.unidad || "—")}</td><td class="num">${fmtD(r.llegada)}</td><td class="num">${fmtD(r.salida)}</td>
       <td class="num ${r.alPlanta ? "rojo" : ""}">${r.enPlanta == null ? "—" : r.enPlanta + " d"}</td><td class="num">${r.pend ? `<span class="over">Faltan ${r.pend}</span>` : r.ultima ? fmtD(r.ultima) : "—"}</td><td class="num ${r.alRet ? "rojo" : ""}">${r.tras == null ? "—" : r.tras + " d"}</td></tr>`).join("")
       : `<tr><td colspan="7" class="empty">Ninguna OPP salió de planta en este periodo.</td></tr>`;
   }
@@ -3724,11 +3800,11 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     $("#hIshi").innerHTML = ishiSVG(L) + (sin.length ? `<details class="qtools" style="margin-top:12px"${L.length - sin.length ? "" : " open"}><summary>Clasificar observaciones en 6M (${sin.length} sin clasificar)</summary>
       <p class="det">Elige la causa principal de cada observación. Se guarda al instante y el diagrama se actualiza.</p>
       <div class="tablebox"><table style="min-width:640px"><thead><tr><th>OPP</th><th>Ítem</th><th>Responsable</th><th>Motivo</th><th>Categoría 6M</th></tr></thead><tbody>
-      ${sin.slice(0, 25).map(o => `<tr><td class="num">${o.opp}</td><td>${esc(qShort(itemCorto(o), 30))}</td><td>${esc(o.responsable || "—")}</td><td>${esc(o.motivo)}</td><td>${edit ? `<select data-m6="${o.id}" aria-label="Categoría 6M"><option value="">—</option>${M6.map(m => `<option>${m}</option>`).join("")}</select>` : "—"}</td></tr>`).join("")}
+      ${sin.slice(0, 25).map(o => `<tr><td class="num">${o.cod}</td><td>${esc(qShort(itemCorto(o), 30))}</td><td>${esc(o.responsable || "—")}</td><td>${esc(o.motivo)}</td><td>${edit ? `<select data-m6="${o.id}" aria-label="Categoría 6M"><option value="">—</option>${M6.map(m => `<option>${m}</option>`).join("")}</select>` : "—"}</td></tr>`).join("")}
       </tbody></table></div>${sin.length > 25 ? `<p class="det">Se muestran 25 de ${sin.length}. Al clasificar, aparecen las siguientes.</p>` : ""}</details>` : "");
     // 5 porqués
     const p5 = L.filter(o => o.porques?.length || o.causa).sort((a, b) => (b.fechaObs || "").localeCompare(a.fechaObs || ""));
-    $("#h5p").innerHTML = p5.length ? p5.slice(0, 24).map(o => `<div class="p5"><div class="row spread"><b>OPP ${o.opp} · ${esc(qShort(itemCorto(o), 34))}</b>${pillObs(o)}</div>
+    $("#h5p").innerHTML = p5.length ? p5.slice(0, 24).map(o => `<div class="p5"><div class="row spread"><b>${o.cod} · ${esc(qShort(itemCorto(o), 34))}</b>${pillObs(o)}</div>
       <p class="det" style="margin:0">${esc(o.motivo)}</p>${o.porques?.length ? `<ol>${o.porques.map(p => `<li>${esc(p || "—")}</li>`).join("")}</ol>` : ""}
       ${o.causa ? `<div class="rc"><b>Causa raíz:</b> ${esc(o.causa)}</div>` : ""}${o.accion ? `<div class="det"><b>Acción:</b> ${esc(o.accion)}${o.accionResp ? ` · ${esc(o.accionResp)}` : ""}${o.accionFecha ? ` · ${fmtD(o.accionFecha)}` : ""}</div>` : ""}
       ${edit ? `<div class="row" style="justify-content:flex-end"><button class="btn sm" data-hedit="${o.id}">Editar</button></div>` : ""}</div>`).join("")
@@ -3739,7 +3815,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
       const xs = L.filter(o => etapaPD(o) === k).map(o => ({o, venc: k !== "A" && o.accionFecha && o.accionFecha < t}))
         .sort((a, b) => b.venc - a.venc || (b.o.fechaObs || "").localeCompare(a.o.fechaObs || ""));
       return `<div class="pd-col"><div class="pd-h"><span class="lt">${k}</span><span>${n}<small>${d}</small></span><span class="ct">${xs.length}</span></div>
-        ${xs.slice(0, 15).map(({o, venc}) => `<div class="pd-c ${venc ? "vencida" : ""}"><b>OPP ${o.opp} · ${esc(qShort(itemCorto(o), 28))}</b><p>${esc(qShort(o.motivo, 90))}</p>
+        ${xs.slice(0, 15).map(({o, venc}) => `<div class="pd-c ${venc ? "vencida" : ""}"><b>${o.cod} · ${esc(qShort(itemCorto(o), 28))}</b><p>${esc(qShort(o.motivo, 90))}</p>
           <span class="det">${esc(canon(o.responsable) || "Sin responsable")}${o.accionFecha ? ` · compromiso ${fmtD(o.accionFecha)}` : ""}${venc ? ' · <b class="over">vencida</b>' : ""}</span>
           ${edit ? `<div class="act">${i ? `<button class="btn sm" data-pd="${i - 1}" data-id="${o.id}" aria-label="Mover a ${PDCA[i - 1][1]}">◀</button>` : ""}<button class="btn sm" data-hedit="${o.id}">Editar</button>${i < 3 ? `<button class="btn sm" data-pd="${i + 1}" data-id="${o.id}" aria-label="Mover a ${PDCA[i + 1][1]}">▶</button>` : ""}</div>` : ""}</div>`).join("")}
         ${xs.length > 15 ? `<div class="pd-more">y ${xs.length - 15} más</div>` : ""}${xs.length ? "" : `<div class="pd-more">Ninguna</div>`}</div>`;
@@ -3765,11 +3841,13 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
   function gsBuscar(qRaw){
     const q = key(qRaw), qn = nrm(qRaw), out = []; if(!q || !M) return out;
     const num = /^\d+$/.test(q) ? Number(q) : null;
-    M.opps.filter(o => num != null ? String(o.numero).startsWith(q) : key([o.marca, o.modelo, o.color].join(" ")).includes(q))
-      .sort((a, b) => (b.numero === num) - (a.numero === num) || a.numero - b.numero).slice(0, 5).forEach(o => {
-        const r = M.cx.find(x => x.n === o.numero);
-        out.push({g: "OPP", ic: "OPP", t: `OPP ${o.numero}`, s: `${[o.marca, o.modelo, o.color].filter(Boolean).join(" · ") || "Sin datos"} · ${Math.round(o.pct * 100)}% · ${o.obsPend.length} obs. pendientes`,
-          pill: r?.alerta ? `<span class="alerta">Alerta</span>` : pillEstado(o.estado), go: () => goTo({vista: "opp", opp: o.numero})});
+    const qc = q.toUpperCase().replace(/[\s_]/g, "-");
+    const pc = parseCod(q);
+    M.opps.filter(o => num != null ? String(o.numero).startsWith(q) : o.cod === pc || o.cod.includes(qc) || key([o.marca, o.modelo, o.color].join(" ")).includes(q))
+      .sort((a, b) => (b.numero === num) - (a.numero === num) || ordenOpp(a, b)).slice(0, 6).forEach(o => {
+        const r = M.cx.find(x => x.n === o.cod);
+        out.push({g: "OPP", ic: o.serie, t: o.cod, s: `${[o.marca, o.modelo, o.color].filter(Boolean).join(" · ") || "Sin datos"} · ${Math.round(o.pct * 100)}% · ${o.obsPend.length} obs. pendientes`,
+          pill: r?.alerta ? `<span class="alerta">Alerta</span>` : pillEstado(o.estado), go: () => goTo({vista: "opp", opp: o.cod})});
       });
     if(qn.length >= 2){
       const names = new Map();
@@ -3782,8 +3860,8 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     }
     if(q.length >= 3){
       M.obs.filter(o => key([o.motivo, o.causa, o.accion, itemLabel(o)].join(" ")).includes(q)).sort((a, b) => (b.fechaObs || "").localeCompare(a.fechaObs || "")).slice(0, 6)
-        .forEach(o => out.push({g: "Observaciones", ic: "OBS", t: o.motivo || "(sin motivo)", s: `OPP ${o.opp} · ${itemCorto(o)} · ${o.responsable || "sin responsable"} · ${fmtD(o.fechaObs)}`, pill: pillObs(o),
-          go: () => { goTo({vista: "obs", opp: o.opp}); $("#qb").value = qRaw.trim(); renderObs(); }}));
+        .forEach(o => out.push({g: "Observaciones", ic: "OBS", t: o.motivo || "(sin motivo)", s: `${o.cod} · ${itemCorto(o)} · ${o.responsable || "sin responsable"} · ${fmtD(o.fechaObs)}`, pill: pillObs(o),
+          go: () => { goTo({vista: "obs", opp: o.cod}); $("#qb").value = qRaw.trim(); renderObs(); }}));
       (M.aud || []).filter(a => key([a.area, a.quienC, a.motivo, a.nota, a.observacion].join(" ")).includes(q)).slice(0, 3)
         .forEach(a => out.push({g: "Auditorías", ic: "AUD", t: `${a.area || "Auditoría"} · ${fmtD(a.fecha)}`, s: [a.quienC, a.est].filter(Boolean).join(" · "), go: () => goTo({vista: "aud"})}));
     }
@@ -3812,6 +3890,114 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
   gsRes.addEventListener("click", e => { const b = e.target.closest("[data-gi]"); if(b) gsPick(Number(b.dataset.gi)); });
   document.addEventListener("click", e => { if(!e.target.closest("#fJump")) gsClose(); });
   document.addEventListener("keydown", e => { if(e.key === "/" && !e.target.closest("input,textarea,select,[contenteditable]")){ e.preventDefault(); gsIn.focus(); } });
+
+  /* ================= SERIE DEL AÑO (OPP, OPQ…) — la configura el administrador ================= */
+  function renderSeries(){
+    const f = $("#fSerie"), act = serieActual();
+    f.hidden = !ACC.admin;
+    if(document.activeElement?.id !== "se-act") $("#se-act").value = act;
+    const nota = $("#serieNota"), otras = seriesTodas().filter(s => s !== act);
+    nota.hidden = false;
+    nota.innerHTML = `Las OPP nuevas se crean con la serie <b>${esc(act)}</b>${otras.length ? ` · también hay: ${otras.map(esc).join(", ")}` : ""}.${ACC.admin ? " Cuando la empresa defina la letra del nuevo año, cámbiala en <b>Serie del año</b>." : ""}`;
+  }
+  $("#fSerie").addEventListener("submit", async e => {
+    e.preventDefault();
+    const v = $("#se-act").value.trim().toUpperCase();
+    if(!SERIE_RE.test(v)){ toast("La serie son 3 letras que empiezan con OP, por ejemplo OPQ.", "bad"); return; }
+    try{ await put("config", "series", {actual: v, lista: [...new Set([...(S.series?.lista || [SERIE0]), SERIE0, v])].sort()}); toast(`Serie del año: ${v}. Las OPP nuevas saldrán como ${v}-01, ${v}-02…`); }
+    catch(err){ fail(err, "la serie"); }
+  });
+
+  /* ================= TIEMPOS DE CHECK LIST =================
+     Cada Check List o PDI: de la fecha de entrega al operador a la fecha en que lo devuelve.
+     Si aún no lo devuelve (estado 1), se cuenta hasta hoy y figura "en curso". */
+  const sinPrefijo = n => String(n || "").replace(/^(CHECK ?LIST|PDI)\s*-?\s*/i, "");
+  function tiemposDe(o, t){
+    return S.cat.map((c, i) => {
+      const it = o.items[c.id] || {};
+      const ent = it.entrega || null, rec = it.recepcion || null;
+      const curso = !!ent && !rec && it.estado === 1;
+      const d = ent && rec ? Math.max(0, dias(ent, rec)) : curso ? Math.max(0, dias(ent, t)) : null;
+      return {c, i, it, ent, rec, curso, d, tarde: d != null && d > S.cfg.plazoEje, resp: canon(it.responsable) || ""};
+    });
+  }
+  ["#tSerie", "#tEstado", "#tOpp"].forEach(s => $(s).addEventListener("change", renderTiempos));
+  function renderTiempos(){
+    const t = hoy(), pl = S.cfg.plazoEje, fs = $("#tSerie").value, fe = $("#tEstado").value;
+    const opsSer = seriesTodas().map(s => `<option value="${s}">${s}</option>`).join("");
+    if($("#tSerie").dataset.o !== opsSer){ $("#tSerie").innerHTML = `<option value="">Todas</option>` + opsSer; $("#tSerie").dataset.o = opsSer; $("#tSerie").value = fs; }
+    const L = M.opps.filter(o => (!fs || o.serie === fs) && (!fe || o.estado === fe));
+    const filas = L.flatMap(o => tiemposDe(o, t).map(x => ({...x, o})));
+    const dev = filas.filter(x => x.rec && x.ent && x.d != null), cur = filas.filter(x => x.curso);
+    // Por Check List
+    const porItem = S.cat.map(c => {
+      const a = dev.filter(x => x.c.id === c.id), b = cur.filter(x => x.c.id === c.id);
+      return {c, n: a.length, prom: qAvg(a.map(x => x.d)), max: a.length ? Math.max(...a.map(x => x.d)) : null, ok: a.filter(x => !x.tarde).length, cur: b.length, curMax: b.length ? Math.max(...b.map(x => x.d)) : 0};
+    }).filter(r => r.n || r.cur);
+    const lentos = porItem.filter(r => r.n >= 2).sort((a, b) => b.prom - a.prom), lento = lentos[0];
+    $("#tKpis").innerHTML = [
+      ["caution", "Check List en curso", cur.length, `${cur.filter(x => x.tarde).length} pasan de ${pl} días con el operador`],
+      ["", "Tiempo promedio", dev.length ? qAvg(dev.map(x => x.d)).toFixed(1) : "—", `días de entrega a devolución (${dev.length} devueltos)`],
+      ["good", "Devueltos a tiempo", dev.length ? Math.round(dev.filter(x => !x.tarde).length / dev.length * 100) + "%" : "—", `en ${pl} días o menos`],
+      ["alert", "El más lento", lento ? lento.prom.toFixed(1) + " d" : "—", lento ? `${lento.c.id} · ${qShort(sinPrefijo(lento.c.nombre), 34)}` : "sin datos suficientes"]
+    ].map(([k, l, v, s]) => `<div class="kpi ${k}"><span class="lbl">${l}</span><span class="val">${v}</span><span class="sub">${esc(s)}</span></div>`).join("");
+    const top3 = new Set(lentos.slice(0, 3).map(r => r.c.id));
+    $("#tProm").innerHTML = porItem.length ? [...porItem].sort((a, b) => (b.prom ?? -1) - (a.prom ?? -1) || b.cur - a.cur).map(r => `<tr>
+      <td><b>${r.c.id}</b> <span class="det">${esc(qShort(sinPrefijo(r.c.nombre), 38))}</span>${top3.has(r.c.id) ? ' <span class="pill p-bad">lento</span>' : ""}</td>
+      <td class="det">${esc(r.c.area)}</td><td class="num">${r.n}</td>
+      <td class="num ${r.prom != null && r.prom > pl ? "over" : ""}">${r.prom == null ? "—" : r.prom.toFixed(1) + " d"}</td>
+      <td class="num">${r.max == null ? "—" : r.max + " d"}</td>
+      <td class="num">${r.n ? Math.round(r.ok / r.n * 100) + "%" : "—"}</td>
+      <td class="num">${r.cur ? `<span class="${r.curMax > pl ? "over" : ""}">${r.cur}</span> <span class="det">(hasta ${r.curMax} d)</span>` : "0"}</td></tr>`).join("")
+      : `<tr><td colspan="7" class="empty">Aún no hay Check List con fecha de entrega en estas OPP.</td></tr>`;
+    // Por responsable
+    const pr = new Map(), toma = x => pr.get(x.resp) || {name: x.resp, ds: [], tarde: 0, cur: 0};
+    dev.forEach(x => { if(!x.resp) return; const v = toma(x); v.ds.push(x.d); if(x.tarde) v.tarde++; pr.set(x.resp, v); });
+    cur.forEach(x => { if(!x.resp) return; const v = toma(x); v.cur++; pr.set(x.resp, v); });
+    const rk = [...pr.values()].filter(v => v.ds.length).map(v => ({...v, prom: qAvg(v.ds)})).sort((a, b) => b.prom - a.prom).slice(0, 12);
+    $("#tResp").innerHTML = rankHTML(rk.map(v => ({name: v.name, v: v.prom, bad: v.prom > pl, attr: `data-rkp="${esc(v.name)}"`,
+      sub: `${v.ds.length} devuelto(s) · ${v.tarde} tarde${v.cur ? ` · ${v.cur} en curso` : ""}`, lbl: v.prom.toFixed(1) + " d"})), "Aún no hay Check List devueltos con fechas.");
+    // Línea de tiempo de una OPP
+    const sel = $("#tOpp"), prev = sel.value;
+    const opciones = L.map(o => `<option value="${o.cod}">${o.cod} · ${esc([o.marca, o.modelo].filter(Boolean).join(" "))} · ${o.done}/${o.total}</option>`).join("");
+    if(sel.dataset.o !== opciones){ sel.innerHTML = opciones || `<option value="">Ninguna OPP con este filtro</option>`; sel.dataset.o = opciones; }
+    // Por defecto: la OPP en proceso con la entrega de Check List más reciente.
+    const ultimaEnt = o => S.cat.map(c => o.items[c.id]?.entrega || "").sort().pop() || "";
+    const elegida = L.find(o => o.cod === prev) || [...L].filter(o => ultimaEnt(o)).sort((a, b) => (b.estado === "EN PROCESO") - (a.estado === "EN PROCESO") || ultimaEnt(b).localeCompare(ultimaEnt(a)))[0] || L[0];
+    if(elegida) sel.value = elegida.cod;
+    renderLinea(elegida, t);
+  }
+  $("#v-tiempos").addEventListener("click", e => { const r = e.target.closest(".rk[data-rkp]"); if(r){ try{ goTo({vista:"pers", persona: r.dataset.rkp}); }catch(err){ goTo({vista:"obs"}); $("#qb").value = r.dataset.rkp; renderObs(); } } });
+  function renderLinea(o, t){
+    if(!o){ $("#tFacts").innerHTML = ""; $("#tLinea").innerHTML = `<div class="empty">No hay OPP con este filtro.</div>`; return; }
+    const X = tiemposDe(o, t), ch = o.ch || {};
+    const conFecha = X.filter(x => x.ent), dev = X.filter(x => x.rec && x.ent);
+    const ini = [ch.llegada, ...conFecha.map(x => x.ent)].filter(Boolean).sort()[0];
+    const fin = [ch.salida, t, ...dev.map(x => x.rec)].filter(Boolean).sort().pop();
+    $("#tFacts").innerHTML = [
+      [`${o.done}/${o.total}`, "completados"], [conFecha.length, "con fecha de entrega"], [X.filter(x => x.curso).length, "en curso", X.some(x => x.curso && x.tarde)],
+      [dev.length ? qAvg(dev.map(x => x.d)).toFixed(1) + " d" : "—", "promedio"], [ch.enPlanta ?? "—", ch.salida ? "días en planta" : "días en planta (sigue)"],
+      [X.filter(x => !x.ent && !(x.it.estado === 0 || x.it.estado === 3)).length, "sin entregar aún"]
+    ].map(([v, l, bad]) => `<span class="fact ${bad ? "bad" : ""}"><b>${v}</b>${l}</span>`).join("") + ` <button class="btn sm" data-goopp="${o.cod}">Abrir ${o.cod}</button>`;
+    if(!ini){ $("#tLinea").innerHTML = `<div class="empty">${o.cod} todavía no tiene fechas de entrega de Check List ni de llegada del chasis.</div>`; return; }
+    const dmax = Math.max(1, dias(ini, fin)), LBL = 250, W = 980, RH = 22, filas = X.filter(x => x.ent);
+    const sinF = X.filter(x => !x.ent && x.it.estado !== 0), noAp = X.filter(x => x.it.estado === 0);
+    const H = 34 + filas.length * RH + 14, xs = d => LBL + 10 + (W - LBL - 120) * dias(ini, d) / dmax;
+    let s = `<svg class="chart tl" viewBox="0 0 ${W} ${H}" role="img" aria-label="Línea de tiempo de ${o.cod}">`;
+    const paso = Math.max(1, Math.ceil(dmax / 10));
+    for(let k = 0; k <= dmax; k += paso){ const d = addD(ini, k), x = xs(d).toFixed(1); s += `<line class="ax" x1="${x}" x2="${x}" y1="22" y2="${H - 12}" stroke-dasharray="2 4"/><text x="${x}" y="14" text-anchor="middle">${new Date(d + "T12:00").toLocaleDateString("es", {day: "2-digit", month: "short"})}</text>`; }
+    const marca = (d, txt, cls) => { if(!d || d < ini || d > fin) return ""; const x = xs(d).toFixed(1); return `<line class="${cls}" x1="${x}" x2="${x}" y1="20" y2="${H - 12}"/><text class="${cls}-t" x="${x}" y="${H - 1}" text-anchor="middle">${txt}</text>`; };
+    s += marca(ch.llegada, "llegó", "tl-ch") + marca(ch.salida, "salió", "tl-ch") + marca(t, "hoy", "tl-hoy");
+    filas.forEach((x, k) => {
+      const y = 28 + k * RH;
+      s += `<text x="${LBL}" y="${y + 13}" text-anchor="end" class="tl-l">${esc(x.c.id)} ${esc(qShort(sinPrefijo(x.c.nombre), 26))}<title>${esc(x.c.nombre)}${x.resp ? " · " + esc(x.resp) : ""}</title></text>`;
+      if(!x.ent){ s += `<text x="${LBL + 14}" y="${y + 13}" class="tl-p">${x.it.estado === 0 ? "no aplica" : x.it.estado === 3 ? "archivado (sin fechas)" : "sin fecha de entrega"}</text>`; return; }
+      const a = xs(x.ent), b = Math.max(a + 4, xs(x.rec || t)), cls = x.curso ? "tl-cur" : x.tarde ? "tl-tarde" : "tl-ok";
+      s += `<rect class="${cls}" x="${a.toFixed(1)}" y="${y + 3}" width="${(b - a).toFixed(1)}" height="${RH - 8}" rx="4"><title>${esc(x.c.id)} · entregado ${fmtD(x.ent)}${x.rec ? " · devuelto " + fmtD(x.rec) : " · sigue con " + esc(x.resp || "el operador")} · ${x.d} d${x.resp ? " · " + esc(x.resp) : ""}</title></rect>`;
+      s += `<text x="${(b + 5).toFixed(1)}" y="${y + 13}" class="tl-d${x.tarde || x.curso ? " bad" : ""}">${x.d} d${x.curso ? " (sigue)" : ""}${x.resp ? " · " + esc(qShort(x.resp, 16)) : ""}</text>`;
+    });
+    $("#tLinea").innerHTML = s + `</svg>` + (sinF.length || noAp.length ? `<p class="det" style="margin:8px 0 0">${sinF.length ? `<b>Sin fecha de entrega (${sinF.length}):</b> ${sinF.map(x => x.c.id).join(", ")}.` : ""}${noAp.length ? ` <b>No aplica:</b> ${noAp.map(x => x.c.id).join(", ")}.` : ""}</p>` : "");
+  }
 
   /* ---------- auditorías ---------- */
   const AU_ID =() => "au-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
@@ -3843,7 +4029,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     $("#audList").innerHTML = list.length ? list.map(a => `<div class="ag">
       <div class="date">${fmtD(a.fecha)}${a.intento > 1 ? `<div class="det">intento ${a.intento}</div>` : ""}</div>
       <div class="body"><b>${esc(a.tema)}</b>
-        <div class="meta">${esc(a.area || "Sin área")}${a.quien ? " · " + esc(a.quienC) : ""}${a.opp ? ` · <button class="link" data-goopp="${Number(a.opp)}">OPP ${Number(a.opp)}</button>` : ""}</div>
+        <div class="meta">${esc(a.area || "Sin área")}${a.quien ? " · " + esc(a.quienC) : ""}${a.opp && parseCod(a.opp) ? ` · <button class="link" data-goopp="${parseCod(a.opp)}">${parseCod(a.opp)}</button>` : ""}</div>
         ${a.est === "Rechazada" ? `<p><b>Se negó${a.nego ? ": " + esc(a.negoC) : ""}.</b> ${esc(a.motivo || "No se anotó el motivo.")}</p>` : ""}
         ${a.est === "Realizada" && a.hallazgos ? `<p>${esc(a.hallazgos)}</p>` : ""}
         ${a.proxima ? `<div class="meta">Volver a auditar: ${fmtD(a.proxima)}</div>` : ""}</div>
@@ -3863,7 +4049,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
   }
   function openAud(a, est){
     editAud = a?.id || null;
-    $("#au-fecha").value = a?.fecha || hoy(); $("#au-area").value = a?.area || AREAS[2]; $("#au-quien").value = a?.quien || ""; $("#au-opp").value = a?.opp || ""; $("#au-tema").value = a?.tema || "";
+    $("#au-fecha").value = a?.fecha || hoy(); $("#au-area").value = a?.area || AREAS[2]; $("#au-quien").value = a?.quien || ""; $("#au-opp").value = a?.opp ? (parseCod(a.opp) || a.opp) : ""; $("#au-tema").value = a?.tema || "";
     $("#au-est").value = est || a?.estado || "Programada"; $("#au-nego").value = a?.nego || (est === "Rechazada" ? a?.quien || "" : ""); $("#au-motivo").value = a?.motivo || ""; $("#au-hall").value = a?.hallazgos || ""; $("#au-prox").value = a?.proxima || "";
     if(est && a?.estado === "Programada" && a.fecha > hoy()) $("#au-fecha").value = hoy();
     $("#formAudBox").hidden = false; auCampos(); (est === "Rechazada" ? $("#au-motivo") : est === "Realizada" ? $("#au-hall") : $("#au-tema")).focus();
@@ -3876,7 +4062,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
   $("#fAud").addEventListener("submit", async e => {
     e.preventDefault();
     const prev = S.auditorias.find(x => x.id === editAud), est = $("#au-est").value, conRes = est === "Rechazada" || est === "Realizada";
-    const d = {...(prev ? (({id, ...r}) => r)(prev) : {creado: hoy(), intento: 1}), fecha: $("#au-fecha").value, area: $("#au-area").value, quien: $("#au-quien").value.trim(), opp: Number($("#au-opp").value) || null, tema: $("#au-tema").value.trim(), estado: est,
+    const d = {...(prev ? (({id, ...r}) => r)(prev) : {creado: hoy(), intento: 1}), fecha: $("#au-fecha").value, area: $("#au-area").value, quien: $("#au-quien").value.trim(), opp: parseCod($("#au-opp").value) || null, tema: $("#au-tema").value.trim(), estado: est,
       nego: est === "Rechazada" ? $("#au-nego").value.trim() : "", motivo: est === "Rechazada" ? $("#au-motivo").value.trim() : "", hallazgos: est === "Realizada" ? $("#au-hall").value.trim() : "", proxima: conRes ? $("#au-prox").value || null : null};
     if(est === "Rechazada" && !d.motivo){ toast("Anota el motivo que dieron para negarse.", "bad"); $("#au-motivo").focus(); return; }
     const id = editAud || AU_ID();
@@ -3915,11 +4101,11 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
       Object.entries(p.resp).forEach(([a, n]) => { const r = get(n, p.id, p.label, go); if(r && !r.roles.includes(a)) r.roles.push(a); });
     });
     opps.forEach(o => {
-      const uid = "OPP-" + pad2(o.numero), go = {vista:"opp", opp:o.numero}, lbl = "OPP " + o.numero;
+      const uid = o.cod, go = {vista:"opp", opp:o.cod}, lbl = o.cod;
       S.cat.forEach(c => { const it = o.items[c.id], r = it?.responsable && get(it.responsable, uid, lbl, go); if(r){ r.items.push(c.id); if(it.estado === 1 || it.estado === 2) r.abiertos++; } });
       o.obs.forEach(x => { const r = get(x.responsable, uid, lbl, go); if(r){ r.obs++; if(x.estado === "Pendiente") r.obsPend++; } });
     });
-    const estOpp = new Map(opps.map(o => ["OPP-" + pad2(o.numero), o.estado]));
+    const estOpp = new Map(opps.map(o => [o.cod, o.estado]));
     return [...P.values()].map(p => {
       const u = [...p.u.values()].map(x => { const pr = prodBy.get(x.uid);
         return {...x, enPlanta: pr ? !pr.entregada : estOpp.get(x.uid) === "EN PROCESO", estado: pr ? (pr.entregada ? "Entregada" : "En planta · " + pr.actual) : estOpp.get(x.uid) ? estOpp.get(x.uid).toLowerCase().replace(/^./, c => c.toUpperCase()) : "Entregada"}; })
@@ -4256,11 +4442,11 @@ Propón entre 2 y 4 tareas; "dias" es en cuántos días desde hoy debe cumplirse
     const opps = M.opps.map(o => {
       const resp = {}; S.cat.forEach(c => { const r = o.items[c.id]?.responsable; if(r) (resp[r] ||= []).push(c.id) });
       const falt = S.cat.filter(c => { const e = o.items[c.id]?.estado; return e === 1 || e === 2 || e == null }).map(c => `${c.id}=${o.items[c.id]?.estado ?? "vacío"}`);
-      return `OPP ${o.numero} | ${o.marca} ${o.modelo} ${o.color} | ${o.estado}${o.liberada?" | LIBERADA":""} | ${o.done}/${o.total} completos | no completos: ${falt.join(", ")||"ninguno"} | responsables: ${Object.entries(resp).map(([r,l])=>`${r} (${l.join(",")})`).join("; ")}`;
+      return `${o.cod} | ${o.marca} ${o.modelo} ${o.color} | ${o.estado}${o.liberada?" | LIBERADA":""} | ${o.done}/${o.total} completos | no completos: ${falt.join(", ")||"ninguno"} | responsables: ${Object.entries(resp).map(([r,l])=>`${r} (${l.join(",")})`).join("; ")}`;
     }).join("\n");
-    const obs = M.obs.map(o => `OPP ${o.opp} | ${o.item||o.itemLibre||"-"} | ${o.responsable||"SIN RESPONSABLE"} | detectada ${o.fechaObs||"-"} | ${o.estado}${o.fechaSub?" "+o.fechaSub:""} | ${o.demora??"-"} días${o.fuera?" FUERA DE PLAZO":""} | ${o.motivo}${o.m6?` | 6M: ${o.m6}`:""}${o.causa?` | causa raíz: ${o.causa}`:""}${o.accion?` | acción: ${o.accion}`:""} | PDCA ${etapaPD(o)}`).join("\n");
-    const chas = (M.cx || []).filter(r => r.llegada || r.salida).map(r => `OPP ${r.n} | entrada ${r.llegada||"-"} | salida ${r.salida||"en planta"} | ${r.enPlanta??"-"} días en planta | último Check List ${r.ultima||"-"} | ${r.tras??"-"} días tras salida | ${r.pend} pendientes${r.alerta?" | ALERTA ROJA":""}`).join("\n");
-    const retMes = retencion(hoy().slice(0,7) + "-01", hoy()).map(r => `${r.name}: ${r.docs.length} docs, máx ${r.max} días (OPP ${[...new Set(r.docs.map(d=>d.opp))].join(",")})`).join("\n");
+    const obs = M.obs.map(o => `${o.cod} | ${o.item||o.itemLibre||"-"} | ${o.responsable||"SIN RESPONSABLE"} | detectada ${o.fechaObs||"-"} | ${o.estado}${o.fechaSub?" "+o.fechaSub:""} | ${o.demora??"-"} días${o.fuera?" FUERA DE PLAZO":""} | ${o.motivo}${o.m6?` | 6M: ${o.m6}`:""}${o.causa?` | causa raíz: ${o.causa}`:""}${o.accion?` | acción: ${o.accion}`:""} | PDCA ${etapaPD(o)}`).join("\n");
+    const chas = (M.cx || []).filter(r => r.llegada || r.salida).map(r => `${r.n} | entrada ${r.llegada||"-"} | salida ${r.salida||"en planta"} | ${r.enPlanta??"-"} días en planta | último Check List ${r.ultima||"-"} | ${r.tras??"-"} días tras salida | ${r.pend} pendientes${r.alerta?" | ALERTA ROJA":""}`).join("\n");
+    const retMes = retencion(hoy().slice(0,7) + "-01", hoy()).map(r => `${r.name}: ${r.docs.length} docs, máx ${r.max} días (${[...new Set(r.docs.map(d=>d.opp))].join(",")})`).join("\n");
     const pago = M.pago.map(p => `${p.nombre} (${p.esp||"-"}) | ${p.dec} | OPP: OK ${p.ok}, PROC ${p.proc}, RET ${p.ret} | Check List y PDI: recibió ${p.nDocs}, devolvió ${p.nDev}, por devolver ${p.nPorDev}, fuera de plazo ${p.nFuera}, promedio ${p.prom == null ? "-" : p.prom.toFixed(1)} días | ${p.why.slice(0,12).join(" / ")}`).join("\n");
     const ags = S.acuerdos.map(a => `${a.fecha} | ${a.tema} | ${a.descripcion} | involucrados: ${(a.involucrados||[]).join(", ")} | resp: ${a.responsable||"-"} | compromiso ${a.fechaCompromiso||"-"} | ${estadoAg(a)}`).join("\n");
     return `Eres el asistente del Área de Calidad de Intramet; la página cubre Calidad y su vínculo con Producción (carrocerías de buses). Responde en español, claro y breve, con viñetas cuando listes casos. Usa SOLO los datos de abajo; si algo no está, dilo. Hoy es ${hoy()}.
@@ -4287,15 +4473,12 @@ ${retMes || "nadie"}
 FIRMA DE PAGO POR PERSONA (solo cuentan Check List y PDI con responsable y fecha de entrega; sin fecha no se vinculan; no hay montos ni contratos):
 ${pago}
 
-PRODUCCIÓN / OPERACIONES DE PLANTA (fuente de responsables y fechas; "holgura" = días entre lead time y contrato, negativo = no llega):
-${M.prod.map(p => `${p.label} | ${p.cliente||"-"} | modelo ${p.modelo||"-"} ${p.chasis||""} | contrato ${p.contrato||"-"}${p.conSospechoso?" (revisar año)":""} | lead time ${p.fin||"-"} | holgura ${p.holgura??"-"} | ${p.entregada?"ENTREGADA "+p.salidaEf:"etapa actual: "+p.actual} | estado ${semTxt[p.sem]} | responsables: ${Object.entries(p.resp).map(([a,n])=>a+" "+n).join(", ")||"-"} | etapas: ${p.etapas.map(e=>`${e.nombre} ${e.resp||""} plan ${e.pi||"?"}→${e.pf||"?"} real ${e.ri||"-"}→${e.rf||"-"} ${e.estado}${e.atraso>0?" "+e.atraso+"d atraso":""}`).join("; ")||"-"}${p.hitosAtr?` | ${p.hitosAtr} hitos atrasados`:""}`).join("\n")}
-
 ALERTAS ENTRE ÁREAS:
 ${M.alertas.map(a => `[${a.area}] ${a.texto}`).join("\n") || "ninguna"}
 
 CHASIS Y DEVOLUCIÓN DE DOCUMENTOS (llegada y salida del chasis de planta; "prom" = días promedio desde la llegada hasta que el operador devuelve el Check List o PDI; "tarde" = devueltos después de la salida o sin devolver):
 General: promedio ${M.chasis.prom == null ? "-" : M.chasis.prom.toFixed(1)} días; ${M.chasis.antes} devueltos antes de salir; ${M.chasis.tarde} tarde, de los cuales ${M.chasis.fuera} siguen sin devolver.
-${M.opps.filter(o => o.ch.llegada).map(o => `OPP ${o.numero} | llegó ${o.ch.llegada}${o.ch.llegSrc ? " (según Producción)" : ""} | salió ${o.ch.salida || "-"} | ${o.ch.enPlanta ?? "-"} días en planta | prom ${o.ch.prom == null ? "-" : o.ch.prom.toFixed(1)} | tarde ${o.ch.tarde} | sin devolver ${o.ch.fuera}`).join("\n")}
+${M.opps.filter(o => o.ch.llegada).map(o => `${o.cod} | llegó ${o.ch.llegada} | salió ${o.ch.salida || "-"} | ${o.ch.enPlanta ?? "-"} días en planta | prom ${o.ch.prom == null ? "-" : o.ch.prom.toFixed(1)} | tarde ${o.ch.tarde} | sin devolver ${o.ch.fuera}`).join("\n")}
 Por operador: ${M.chasis.porOp.map(v => `${v.nombre} prom ${v.prom == null ? "-" : v.prom.toFixed(1)} d, tarde ${v.tarde}`).join("; ") || "sin datos"}
 
 AUDITORÍAS (${M.aud.length}; "Rechazada" = el área o la persona se negó):
@@ -4319,7 +4502,7 @@ ${(M.mio?.pend || []).map(x => `${x.vence || "sin fecha"} | ${x.cuando === "venc
       if(h.trim()) out += h !== ln ? `<p><b>${h}</b></p>` : `<p>${h}</p>`;
     }
     if(list) out += "</ul>";
-    return out.replace(/\bOPP\s?(\d{1,4})\b/g, (s, n) => M?.opps.some(o => o.numero === Number(n)) ? `<button class="link" data-goopp="${n}">OPP ${n}</button>` : s);
+    return out.replace(/\b(OP[A-Z])[-\s]?(\d{1,4})\b/g, (s, a, n) => { const c = codOpp(a, Number(n)); return M?.opps.some(o => o.cod === c) ? `<button class="link" data-goopp="${c}">${c}</button>` : s; });
   }
   function addMsg(cls, text){ const d = document.createElement("div"); d.className = "msg " + cls; d.textContent = text; $("#chat").appendChild(d); scrollChat(); return d; }
   const scrollChat = () => { const c = $("#chat"); c.scrollTop = c.scrollHeight; };
@@ -4332,10 +4515,10 @@ ${(M.mio?.pend || []).map(x => `${x.vence || "sin fecha"} | ${x.cuando === "venc
   }
 
   /* Qué está viendo la persona: sirve para el prompt y para las sugerencias. */
-  const VISTAS = {panel:"Panel", mes:"Reunión del mes", mio:"Mi trabajo", prod:"Producción", opp:"Check List y PDI", chasis:"Chasis · entrada y salida", obs:"Observaciones · Calidad", herr:"Herramientas de calidad (Pareto, Ishikawa, PDCA)", aud:"Auditorías · Calidad", pers:"Personal", pago:"Firma de pago", users:"Usuarios"};
+  const VISTAS = {panel:"Panel", mes:"Reunión del mes", mio:"Mi trabajo", tiempos:"Tiempos de Check List", opp:"Check List y PDI", chasis:"Chasis · entrada y salida", obs:"Observaciones · Calidad", herr:"Herramientas de calidad (Pareto, Ishikawa, PDCA)", aud:"Auditorías · Calidad", pers:"Personal", pago:"Firma de pago", users:"Usuarios"};
   function vistaActual(){
     if(curTab === "pers" && curPers != null) return `Personal · ${M?.personas.find(p => p.k === curPers)?.nombre || ""}`;
-    if(curTab === "opp" && curOpp != null) return `Calidad · OPP ${curOpp}`;
+    if(curTab === "opp" && curOpp != null) return `Check List · ${curOpp}`;
     if(curTab === "fdv" && curFdv != null) return `Piezas FDV · OPP ${curFdv}`;
     if(curTab === "pv" && curPv != null) return `Posventa · ${curPv}`;
     if(curTab === "prod" && curProd != null) return `Producción · ${curProd}`;
@@ -4344,7 +4527,7 @@ ${(M.mio?.pend || []).map(x => `${x.vence || "sin fecha"} | ${x.cuando === "venc
   function sugerencias(){
     const n = curOpp ?? curFdv, base = {
       panel: ["Resume cómo está el área hoy", "¿Qué observaciones están fuera de plazo?", "¿Quién tiene más observaciones?", "¿Qué OPP pueden pasar de área?"],
-      opp: n != null ? [`¿Qué le falta a la OPP ${n}?`, `¿Quién tiene pendientes en la OPP ${n}?`, `¿La OPP ${n} puede pasar de área?`] : ["¿Qué OPP pueden pasar de área?", "¿Qué ítems dosificados no han vuelto?", "¿Qué OPP tienen observaciones pendientes?"],
+      opp: curOpp != null ? [`¿Qué le falta a la ${curOpp}?`, `¿Quién tiene pendientes en la ${curOpp}?`, `¿La ${curOpp} puede pasar de área?`] : ["¿Qué OPP pueden pasar de área?", "¿Qué ítems dosificados no han vuelto?", "¿Qué OPP tienen observaciones pendientes?"],
       obs: ["¿Qué observaciones están fuera de plazo?", "¿Qué responsable demora más en subsanar?", "¿Hay observaciones sin responsable?"],
       fdv: n != null ? [`¿Qué piezas FDV faltan en la OPP ${n}?`, `¿Qué fallas tiene la OPP ${n}?`] : ["¿Qué piezas de fibra de vidrio faltan entregar?", "¿Qué fallas FDV se repiten más?"],
       pv: curPv != null ? [`¿Qué reclamos tiene ${curPv}?`, `¿Quién fabricó las partes con reclamos de ${curPv}?`, `¿Sigue vigente la garantía de ${curPv}?`] : ["¿Qué técnicos de fabricación generan más reclamos de posventa?", "¿Qué problemas de garantía se repiten más?", "¿Cuánto cuestan las garantías este año?"],
@@ -4353,6 +4536,7 @@ ${(M.mio?.pend || []).map(x => `${x.vence || "sin fecha"} | ${x.cuando === "venc
       proceso: ["Soy nuevo, ¿qué hago cuando encuentro una observación?", "Explícame los estados D-E-A con un ejemplo"],
       acuerdos: ["¿Qué acuerdos están vencidos?", "¿Qué acuerdos tiene abiertos cada responsable?"],
       mio: ["¿Qué tengo pendiente hoy?", "¿Qué tareas vengo posponiendo?", "¿Qué debería hacer primero esta semana?"],
+      tiempos: ["¿Qué Check List demoran más en devolverse?", "¿Quién tarda más en devolver los Check List?", "¿Qué Check List están en curso hace más de 2 días?"],
       mes: ["¿Quién tuvo más observaciones este mes?", "¿Quién retiene los Check List después de la salida?", "Resume el mes para la reunión"],
       chasis: ["¿Qué chasis llevan más días en planta?", "¿Qué OPP salieron sin entregar todo el Check List?"],
       herr: ["¿Qué ítems concentran la mayoría de observaciones?", "¿Qué causas se repiten más?"],
@@ -4369,8 +4553,9 @@ ${(M.mio?.pend || []).map(x => `${x.vence || "sin fecha"} | ${x.cuando === "venc
   /* Abrir una vista ya filtrada: lo usan las tarjetas, las barras y el asistente. */
   function goTo({vista, opp, estado, filtroObs, resp, filtroPago, filtroFdv, filtroProd, unidad, persona}){
     if(!VISTAS[vista]) throw new Error("vista desconocida: " + vista);
-    const n = opp != null && opp !== "" ? Number(opp) : null;
-    if(curOpp != null && !(vista === "opp" && n != null)) $("#btnBack").click();
+    // opp: código (OPP-36, OPQ-01) o número de las antiguas (36 = OPP-36). FDV y Posventa siguen usando el número.
+    const cod = parseCod(opp), n = opp != null && opp !== "" && !isNaN(Number(opp)) ? Number(opp) : cod ? Number(cod.split("-")[1]) : null;
+    if(curOpp != null && !(vista === "opp" && cod)) $("#btnBack").click();
     if(curFdv != null && !(vista === "fdv" && n != null)) $("#fBack").click();
     const u = unidad ? String(unidad).toUpperCase().replace(/^(OP[A-Z])-?0*(\d+)$/, (s, a, d) => `${a}-${d.padStart(2,"0")}`) : null;
     if(curPv != null && !(vista === "pv" && u)) $("#vBack").click();
@@ -4379,11 +4564,11 @@ ${(M.mio?.pend || []).map(x => `${x.vence || "sin fecha"} | ${x.cuando === "venc
     show(vista);
     if(vista === "pers" && persona){ const k = key(canon(persona)); if(!M.personas.some(p => p.k === k)) throw new Error(`${persona} no tiene trabajo registrado`); openPers(k); }
     if(vista === "opp"){
-      if(n != null){ if(!M.opps.some(o => o.numero === n)) throw new Error(`la OPP ${n} no existe`); openOpp(n); }
+      if(cod){ if(!M.opps.some(o => o.cod === cod)) throw new Error(`la ${cod} no existe`); openOpp(cod); }
       else { $("#fo").value = estado || ""; $("#fo2").value = ""; renderOppGrid(); }
     }
     if(vista === "fdv"){ if(n != null) openFdv(n); else { $("#ff").value = filtroFdv || ""; renderFdv(); } }
-    if(vista === "obs"){ $("#fbe").value = filtroObs || ""; $("#fbo").value = n ?? ""; $("#fbr").value = resp || ""; $("#qb").value = ""; renderObs(); }
+    if(vista === "obs"){ $("#fbe").value = filtroObs || ""; $("#fbo").value = cod ?? ""; $("#fbr").value = resp || ""; $("#qb").value = ""; renderObs(); }
     if(vista === "pago"){ $("#fp").value = filtroPago || ""; $("#qp").value = ""; renderPago(); }
     if(vista === "prod"){ const id = n != null ? "OPP-" + pad2(n) : u;
       if(id){ if(!M.prodBy.has(id)) throw new Error(`${id} no está en el programa de producción`); openProd(id); }
@@ -4397,7 +4582,7 @@ ${(M.mio?.pend || []).map(x => `${x.vence || "sin fecha"} | ${x.cuando === "venc
     description: "Abre en la página la vista que la persona quiere ver (una OPP, observaciones filtradas, firma de pago filtrada, piezas FDV, una unidad de posventa). Úsala solo cuando la persona pida ver, abrir, mostrar o ir a algo. Devuelve 'ok' o un error.",
     inputSchema: {type:"object", properties: {
       vista: {type:"string", enum: Object.keys(VISTAS)},
-      opp: {type:"number", description:"Número de OPP a abrir (vista opp o fdv) o a filtrar (vista obs)"},
+      opp: {type:"string", description:"Código de la OPP a abrir (vista opp) o a filtrar (vista obs), por ejemplo OPP-36 u OPQ-01"},
       filtroObs: {type:"string", enum:["Pendiente","Resuelto","fuera","sinresp"], description:"fuera = fuera de plazo; sinresp = sin responsable"},
       resp: {type:"string", description:"Nombre exacto del responsable para filtrar observaciones"},
       filtroPago: {type:"string", enum:["FIRMAR PAGO","FIRMAR PARCIAL","RETENER","EN PROCESO","NO APLICA"]},

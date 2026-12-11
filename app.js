@@ -31,7 +31,8 @@ const BACKUP_DIR = DATA_DIR ? path.join(DATA_DIR, "respaldos") : null;
    Todos los usuarios ven todos los datos; solo modifican las áreas con permiso "editar". */
 const MODS = ["calidad", "fdv", "produccion", "posventa", "pago", "acuerdos", "usuarios"];
 const COL_MOD = { opps: "calidad", observaciones: "calidad", fdv: "fdv", produccion: "produccion", posventa: "posventa", personal: "pago", acuerdos: "acuerdos", usuarios: "usuarios", auditorias: "calidad" };
-const docMod = (col, id) => col === "config" ? ({ fdvPlantillas: "fdv", record: "produccion", alertas: "calidad" }[id] || "pago") : COL_MOD[col];
+// config/series (letra de la serie de OPP del año) solo la cambia el administrador.
+const docMod = (col, id) => col === "config" ? ({ fdvPlantillas: "fdv", record: "produccion", alertas: "calidad", series: "usuarios" }[id] || "pago") : COL_MOD[col];
 const allPerms = v => Object.fromEntries(MODS.map(m => [m, v]));
 
 /* ---------- estructura de la base ----------
