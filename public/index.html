@@ -752,6 +752,20 @@ td input[type="date"]{min-width:132px}
 .clv code{font:600 13px var(--f-mono);background:var(--sunken);border:1px solid var(--line);border-radius:6px;padding:3px 8px;letter-spacing:.04em}
 .clv-big{font:700 18px var(--f-mono);background:var(--surface);border:2px dashed var(--yellow);border-radius:8px;padding:6px 14px;letter-spacing:.06em;color:var(--fg)}
 
+/* Tabla de Check List y PDI de una OPP: compacta y con colores por estado */
+.items-t th,.items-t td{padding:6px 8px}
+.items-t .it-reg{min-width:210px;max-width:300px;font-size:12.5px;line-height:1.35}
+.items-t .it-reg .det,.items-t .it-dias .det{display:block;font-size:11px}
+.items-t .dea-sel{width:132px}
+.items-t input[type="date"]{width:138px;min-width:0}
+.items-t .it-resp{min-width:130px;width:150px}
+.items-t .it-dias{white-space:nowrap}
+.items-t tr.it-curso td{background:color-mix(in srgb,var(--yellow) 16%,var(--surface))}
+.items-t tr.it-curso td:first-child{box-shadow:inset 4px 0 0 var(--yellow)}
+.items-t tr.it-tarde td{background:color-mix(in srgb,var(--bad) 9%,var(--surface))}
+.items-t tr.it-tarde td:first-child{box-shadow:inset 4px 0 0 var(--bad)}
+#itLeyenda{margin-bottom:-6px}
+
 /* Acceso por perfil */
 nav.tabs button.bloq,.bnav button.bloq{opacity:.45}
 nav.tabs button.bloq::before{content:"";display:inline-block;width:11px;height:11px;margin-right:5px;vertical-align:-1px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 11V8a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 11V8a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z'/%3E%3C/svg%3E") center/contain no-repeat}
@@ -1117,9 +1131,10 @@ nav.tabs button.bloq::before{content:"";display:inline-block;width:11px;height:1
         </div>
         <div class="kpis" id="chKpis"></div>
       </div>
+      <div class="p-legend" id="itLeyenda"><span><i style="background:color-mix(in srgb,var(--yellow) 55%,var(--surface))"></i>En curso: entregado al operador y aún no lo devuelve</span><span><i style="background:color-mix(in srgb,var(--bad) 45%,var(--surface))"></i>Pasó el plazo de <b class="cfgEje">2</b> días</span></div>
       <div class="tablebox">
-        <table style="min-width:1080px">
-          <thead><tr><th>N°</th><th>Registro</th><th>Área</th><th>D-E-A</th><th>F. entrega</th><th>F. recepción</th><th>Ejecución</th><th>Desde llegada</th><th>Responsable</th><th>Obs.</th><th>Firma</th></tr></thead>
+        <table class="items-t" style="min-width:960px">
+          <thead><tr><th>N°</th><th>Registro</th><th>D-E-A</th><th>F. entrega</th><th>F. recepción</th><th>Días</th><th>Responsable</th><th>Obs.</th><th>Firma</th></tr></thead>
           <tbody id="tbItems"></tbody>
         </table>
       </div>
@@ -1867,6 +1882,8 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
   const AREAS = ["Comercial","Almacén","Estructuras","Pintura","Decorado","Hermeticidad","Eléctrico","Mecánico","Calidad"];
   const NO_PAGO_AREAS = ["comercial","calidad"];
   const CONTRATOS = ["Planilla","Locación de servicios","Destajo / por obra","Subcontrata","Sin definir"];
+  // Estados D-E-A del Check List: 0 y 3 cuentan como completados.
+  const DEA = [[0, "No aplica"], [1, "Se dosificó"], [2, "Entregado"], [3, "Archivado"]];
   const CFG0 = {plazoSub:3, plazoEje:2, soloCompletada:true, parcial:true, exigirRecepcion:true, blank:"na"};
   // Series de OPP: cada año la empresa usa una letra (2026 = OPP, 2027 = la que el administrador configure, p. ej. OPQ).
   // Las OPP antiguas no tienen "serie" guardada: son OPP. El código visible es SERIE-NN (OPP-36, OPQ-01).
@@ -2706,19 +2723,21 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     let html = "", sec = "";
     S.cat.forEach(c => {
       const s = c.id.startsWith("CL") ? "Registro de operaciones (Check List)" : "Registro de PDI";
-      if(s !== sec){ sec = s; html += `<tr class="sec"><td colspan="11">${s}</td></tr>`; }
+      if(s !== sec){ sec = s; html += `<tr class="sec"><td colspan="9">${s}</td></tr>`; }
       const it = o.items[c.id] || {};
       const ej = it.entrega && it.recepcion ? dias(it.entrega, it.recepcion) : (it.entrega && (it.estado===1) ? dias(it.entrega, hoy()) : null);
       const nObs = o.obs.filter(x => x.item === c.id), nPend = nObs.filter(x => x.estado === "Pendiente").length;
       const [pl, pc] = pagoItem(o, c);
-      html += `<tr>
-        <td class="num">${c.id.split("-")[1]}</td><td style="min-width:240px">${esc(c.nombre)}</td><td class="det">${esc(c.area)}</td>
-        <td><select data-id="${c.id}" data-f="estado" aria-label="Estado D-E-A" style="width:70px"><option value="">—</option>${[0,1,2,3].map(v=>`<option value="${v}" ${it.estado===v?"selected":""}>${v}</option>`).join("")}</select></td>
+      // En curso: entregado al operador (estado 1) y aún sin devolver. Tarde: pasó el plazo de devolución.
+      const enCurso = it.estado === 1 && !!it.entrega && !it.recepcion, tarde = ej != null && ej > S.cfg.plazoEje;
+      const ci = o.ch.it[c.id], desde = !ci ? "" : ci.sinDev ? '<span class="pill p-bad">Sin devolver tras la salida</span>' : ci.des != null ? `<span class="det">${ci.des} d desde la llegada${ci.late ? " · tarde" : ""}</span>` : "";
+      html += `<tr class="${tarde ? "it-tarde" : enCurso ? "it-curso" : ""}">
+        <td class="num">${c.id.split("-")[1]}</td><td class="it-reg">${esc(c.nombre)}<span class="det">${esc(c.area)}</span></td>
+        <td><select data-id="${c.id}" data-f="estado" aria-label="Estado D-E-A" class="dea-sel"><option value="">—</option>${DEA.map(([v, n]) => `<option value="${v}" ${it.estado===v?"selected":""}>${v} · ${n}</option>`).join("")}</select></td>
         <td><input type="date" data-id="${c.id}" data-f="entrega" value="${it.entrega||""}" aria-label="Fecha de entrega"></td>
         <td><input type="date" data-id="${c.id}" data-f="recepcion" value="${it.recepcion||""}" aria-label="Fecha de recepción"></td>
-        <td class="num ${ej!=null && ej > S.cfg.plazoEje ? "over" : ""}">${ej==null?"—":ej+" d"}${!it.recepcion && ej!=null?' <span class="det">(abierto)</span>':""}</td>
-        <td class="num">${(ci => !ci ? "—" : ci.sinDev ? '<span class="pill p-bad">Sin devolver</span>' : `${ci.des != null ? ci.des + " d" : "—"}${ci.late ? ' <span class="pill p-warn">Tarde</span>' : ""}`)(o.ch.it[c.id])}</td>
-        <td><input data-id="${c.id}" data-f="responsable" list="dlPersonal" value="${esc(it.responsable||"")}" placeholder="Responsable" aria-label="Responsable" style="min-width:150px"></td>
+        <td class="num it-dias ${tarde ? "over" : ""}">${ej==null?"—":ej+" d"}${enCurso?' <span class="det">(sigue)</span>':""}${desde}</td>
+        <td><input data-id="${c.id}" data-f="responsable" list="dlPersonal" value="${esc(it.responsable||"")}" placeholder="Responsable" aria-label="Responsable" class="it-resp"></td>
         <td class="num">${nObs.length ? `<span class="${nPend?"over":""}">${nObs.length}${nPend?` (${nPend}p)`:""}</span>` : "0"}</td>
         <td><span class="pill ${pc}">${pl}</span></td></tr>`;
     });
