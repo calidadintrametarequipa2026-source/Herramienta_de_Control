@@ -752,6 +752,18 @@ td input[type="date"]{min-width:132px}
 .clv code{font:600 13px var(--f-mono);background:var(--sunken);border:1px solid var(--line);border-radius:6px;padding:3px 8px;letter-spacing:.04em}
 .clv-big{font:700 18px var(--f-mono);background:var(--surface);border:2px dashed var(--yellow);border-radius:8px;padding:6px 14px;letter-spacing:.06em;color:var(--fg)}
 
+/* Acceso por perfil */
+nav.tabs button.bloq,.bnav button.bloq{opacity:.45}
+nav.tabs button.bloq::before{content:"";display:inline-block;width:11px;height:11px;margin-right:5px;vertical-align:-1px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 11V8a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 11V8a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z'/%3E%3C/svg%3E") center/contain no-repeat}
+.denegado{max-width:560px;margin:40px auto;align-items:center;text-align:center;padding:36px 28px}
+.denegado h2{justify-content:center}
+.denegado h2::before{display:none}
+.den-ic{width:64px;height:64px;border-radius:50%;background:color-mix(in srgb,var(--bad) 14%,var(--surface));color:var(--bad);display:flex;align-items:center;justify-content:center}
+.den-ic svg{width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.vis-t td,.vis-t th{text-align:center}
+.vis-t td:first-child,.vis-t th:first-child{text-align:left}
+.vis-t input{width:18px;height:18px;accent-color:var(--navy)}
+
 /* Tiempos de Check List: línea de tiempo */
 .tiempos-col{display:flex;flex-direction:column;gap:16px}
 .tl-box{overflow-x:auto}
@@ -866,6 +878,17 @@ td input[type="date"]{min-width:132px}
       <div class="panel"><div class="row spread"><h3>Avance de OPP en proceso</h3><span class="det">% de ítems completados</span></div><div class="bars" id="barsOpp"></div></div>
     </div>
     <div class="panel"><h3>Observaciones abiertas más antiguas</h3><div class="tablebox"><table style="min-width:640px"><thead><tr><th>OPP</th><th>Ítem</th><th>Responsable</th><th>Detectada</th><th>Días abierta</th><th>Motivo</th></tr></thead><tbody id="tbOld"></tbody></table></div></div>
+  </section>
+
+  <!-- ACCESO DENEGADO (pestaña que el perfil no puede ver) -->
+  <section class="view" id="v-denegado" hidden>
+    <div class="denegado panel">
+      <div class="den-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
+      <h2>Acceso denegado</h2>
+      <p id="denTxt" class="lead"></p>
+      <p id="denAdm" class="det" style="margin:0"></p>
+      <button type="button" class="btn primary" id="denIr">Volver</button>
+    </div>
   </section>
 
   <!-- REUNIÓN DEL MES -->
@@ -1766,7 +1789,12 @@ td input[type="date"]{min-width:132px}
     <div class="panel">
       <h3>Qué puede editar cada perfil</h3>
       <div class="tablebox" style="border:0"><table class="pmat" style="min-width:720px"><thead id="thRoles"></thead><tbody id="tbRoles"></tbody></table></div>
-      <p class="det" style="margin:0">Todos los perfiles ven todas las áreas, el Panel, las alertas y el asistente. En la tabla de personas puedes ajustar área por área.</p>
+      <p class="det" style="margin:0">Qué puede <b>modificar</b> cada perfil. Qué pestañas puede <b>ver</b> se elige abajo.</p>
+    </div>
+    <div class="panel" id="visBox">
+      <div class="row spread"><h3>Qué pestañas ve cada perfil</h3><span class="det" id="visMsg">Se guarda al instante</span></div>
+      <p class="det" style="margin:0">Marca las pestañas que cada perfil puede abrir. En las que no estén marcadas verá <b>“Acceso denegado: pide permiso al administrador”</b>. El administrador siempre ve todo.</p>
+      <div class="tablebox"><table class="vis-t" style="min-width:900px"><thead id="thVis"></thead><tbody id="tbVis"></tbody></table></div>
     </div>
     <div class="panel cl-only">
       <h3>Antes de enviar los enlaces</h3>
@@ -1866,7 +1894,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
   const M6 = ["Mano de obra","Método","Material","Máquina","Medición","Medio ambiente"];
   const PDCA = [["P","Planificar","Analizar la causa y definir la acción"],["D","Hacer","Aplicar la acción correctiva"],["C","Verificar","Comprobar que quedó corregido"],["A","Actuar","Estandarizar y cerrar"]];
 
-  const S = {opps:[], obs:[], personal:[], acuerdos:[], cfg:{...CFG0}, cat:CAT0, fdv:[], plant:{}, pv:[], prod:[], usuarios:[], record:[], fichas:[], altas:[], acceso:{}, auditorias:[], tareas:[], semanas:[], alertas:{...AL0}, series:{actual:SERIE0, lista:[SERIE0]}};
+  const S = {opps:[], obs:[], personal:[], acuerdos:[], cfg:{...CFG0}, cat:CAT0, fdv:[], plant:{}, pv:[], prod:[], usuarios:[], record:[], fichas:[], altas:[], acceso:{}, auditorias:[], tareas:[], semanas:[], alertas:{...AL0}, series:{actual:SERIE0, lista:[SERIE0]}, vistas:{}};
   let db = null, M = null, curOpp = null, curFdv = null, curPv = null, editObsId = null, editAgId = null, pendingDel = null, pendingPieza = null, pendingPv = null;
   const PROBS = [["cera","Cera"],["burbujas","Burbujas"],["arrugas","Arrugas"],["rotura","Rotura / grietas"],["otros","Otros"]];
   // Áreas de Posventa → área de fabricación y Check List de Calidad que la respalda.
@@ -1910,11 +1938,17 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     "Gerencia (solo ver)": {},
     "Técnico (solo ver)": {}
   };
+  // Qué pestañas ve cada perfil (config/vistas, lo decide el administrador en Usuarios). Un perfil sin regla ve todas.
+  const PESTANAS = [["panel","Panel"],["mes","Reunión del mes"],["mio","Mi trabajo"],["tiempos","Tiempos"],["opp","Check List y PDI"],["chasis","Chasis"],["obs","Observaciones"],["herr","Herramientas"],["aud","Auditorías"],["pers","Personal"],["pago","Firma de pago"]];
+  const VIS0 = {"Técnico (solo ver)": ["mes", "chasis", "pers", "pago"]};
+  const pestanasDe = rol => Array.isArray(S.vistas?.[rol]) ? S.vistas[rol] : VIS0[rol] || null;
+  const puedeVer = t => t === "users" ? ACC.admin : (ACC.admin || !ACC.listo || !pestanasDe(ACC.rol) || pestanasDe(ACC.rol).includes(t));
+  const primeraPermitida = () => PESTANAS.map(p => p[0]).find(puedeVer) || "panel";
   const LINK_BASE = "https://claude.ai/artifact/Y8CrxAwnsZtHsrXbn273R8";
   const permsDeRol = r => Object.fromEntries(Object.keys(MODS).map(m => [m, (ROLES[r]?.all || ROLES[r]?.[m]) ? "editar" : "ver"]));
   const SOLO_VER = permsDeRol("Gerencia (solo ver)");
   const COL_MOD = {opps:"calidad", observaciones:"calidad", fdv:"fdv", produccion:"produccion", posventa:"posventa", personal:"pago", acuerdos:"acuerdos", usuarios:"usuarios", fichas:"usuarios", auditorias:"calidad"};
-  const docMod = (col, id) => col === "config" ? ({fdvPlantillas:"fdv", record:"produccion", acceso:"usuarios", alertas:"calidad", series:"usuarios"}[id] || "pago") : COL_MOD[col];
+  const docMod = (col, id) => col === "config" ? ({fdvPlantillas:"fdv", record:"produccion", acceso:"usuarios", alertas:"calidad", series:"usuarios", vistas:"usuarios"}[id] || "pago") : COL_MOD[col];
   let ACC = {listo:false, modo:"", nombre:"", correo:"", rol:"", perms:{...SOLO_VER}, admin:false, uid:null, owner:false, srv:null, myHash:null};
   let userCap = null;
   const can = m => ACC.perms[m] === "editar";
@@ -1981,6 +2015,14 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     else { ACC.rol = "Solo ver"; ACC.perms = {...SOLO_VER}; }
     ACC.admin = false;
   }
+  let accesoAplicado = false;
+  function renderDenegado(t){
+    const nom = (PESTANAS.find(p => p[0] === t) || [t, VISTAS[t] || t])[1];
+    const adm = S.usuarios.filter(u => u.rol === "Administrador" && u.activo !== false).map(u => u.nombre || u.correo).filter(Boolean);
+    $("#denTxt").innerHTML = `Tu perfil <b>${esc(ACC.rol || "")}</b> no tiene acceso a <b>${esc(nom)}</b>. Si lo necesitas, pide permiso al administrador.`;
+    $("#denAdm").textContent = adm.length ? `Administrador: ${adm.join(", ")}` : "";
+    const ir = primeraPermitida(); $("#denIr").textContent = `Ir a ${(PESTANAS.find(p => p[0] === ir) || [ir, ir])[1]}`; $("#denIr").onclick = () => show(ir);
+  }
   function applyAccess(){
     Object.keys(MODS).forEach(m => document.body.classList.toggle("no-" + m, !can(m)));
     document.querySelectorAll('button[data-tab="users"]').forEach(b => b.hidden = !ACC.admin);
@@ -1995,7 +2037,11 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
         ? `Solo lectura. Si debes registrar datos en ${MODS[m]}, pide al administrador tu enlace personal.`
         : `Solo lectura: tu perfil (${ACC.rol}) puede ver ${MODS[m]} pero no modificarla.`;
     });
-    if(curTab === "users" && !ACC.admin && ACC.listo) show("panel");
+    if(curTab === "users" && !ACC.admin && ACC.listo) show(primeraPermitida());
+    // Candado en las pestañas que este perfil no puede ver; al entrar, se abre la primera permitida.
+    tabs.forEach(b => { const bloq = ACC.listo && !puedeVer(b.dataset.tab); b.classList.toggle("bloq", bloq); b.title = bloq ? "Sin acceso: pide permiso al administrador" : ""; });
+    if(ACC.listo && !accesoAplicado){ accesoAplicado = true; if(!puedeVer(curTab)) show(primeraPermitida()); }
+    else if(ACC.listo && curTab && !$("#v-denegado").hidden !== !puedeVer(curTab)) show(curTab);
     renderUserChip();
   }
   function renderUserChip(){
@@ -2176,6 +2222,21 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
   $("#codSi").onclick = generarCodigo;
   $("#codNo").onclick = () => $("#codConf").hidden = true;
 
+  // Tabla perfil × pestaña (config/vistas).
+  function renderVis(){
+    if(document.activeElement?.closest("#tbVis")) return;
+    $("#thVis").innerHTML = `<tr><th>Perfil</th>${PESTANAS.map(([, n]) => `<th>${esc(n)}</th>`).join("")}</tr>`;
+    $("#tbVis").innerHTML = Object.keys(ROLES).filter(r => r !== "Administrador").map(r => { const L = pestanasDe(r);
+      return `<tr><td><b>${esc(r)}</b>${L ? ` <span class="det">· ${L.length} de ${PESTANAS.length}</span>` : ' <span class="det">· todas</span>'}</td>${PESTANAS.map(([k, n]) => `<td><input type="checkbox" data-vrol="${esc(r)}" data-vtab="${k}" ${!L || L.includes(k) ? "checked" : ""} aria-label="${esc(r)} ve ${esc(n)}"></td>`).join("")}</tr>`; }).join("");
+  }
+  $("#tbVis").addEventListener("change", async e => {
+    const c = e.target.closest("input[data-vrol]"); if(!c) return;
+    const rol = c.dataset.vrol, marcadas = [...document.querySelectorAll(`#tbVis input[data-vrol="${CSS.escape(rol)}"]`)].filter(x => x.checked).map(x => x.dataset.vtab);
+    if(!marcadas.length){ c.checked = true; toast("Cada perfil debe ver al menos una pestaña.", "bad"); return; }
+    const v = {...(S.vistas || {}), [rol]: marcadas.length === PESTANAS.length ? null : marcadas};
+    Object.keys(v).forEach(k => { if(v[k] == null) delete v[k]; });
+    try{ await put("config", "vistas", v); $("#visMsg").textContent = `Guardado: ${rol} ve ${marcadas.length} pestaña(s)`; }catch(err){ fail(err, "las pestañas"); renderVis(); }
+  });
   function renderSolicitudes(){
     const box = $("#usSolBox"), L = S.usuarios.filter(u => u.estado === "solicitud").sort((a, b) => String(b.creado || "").localeCompare(String(a.creado || "")));
     box.hidden = ACC.modo !== "servidor" || !L.length;
@@ -2240,7 +2301,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     const sel = $("#us-rol"); if(!sel.options.length) sel.innerHTML = Object.keys(ROLES).map(r => `<option ${r==="Técnico (solo ver)"?"selected":""}>${esc(r)}</option>`).join("");
     $("#thUsers").innerHTML = `<tr><th>Persona</th>${srv ? "<th>Contraseña</th>" : ""}<th>DNI · celular</th><th>Cargo</th><th>Perfil</th>${ks.map(k => `<th title="${esc(MOD_DESC[k])}">${MODS[k]}</th>`).join("")}<th>Estado</th><th>Enlace personal</th><th></th></tr>`;
     if(document.activeElement?.matches("#tbUsers select")) return;
-    renderSolicitudes(); renderRecuperas(); renderCodigo(); pedirClaves(); renderRed(); renderSqlInfo();
+    renderSolicitudes(); renderRecuperas(); renderCodigo(); pedirClaves(); renderRed(); renderSqlInfo(); renderVis();
     const list = S.usuarios.filter(u => u.estado !== "solicitud").sort((a,b) => String(a.nombre || a.usuario || "").localeCompare(String(b.nombre || b.usuario || "")));
     $("#tbUsers").innerHTML = list.length ? list.map(u => {
       const p = {...permsDeRol(u.rol), ...(u.permisos || {})}, me = u.id === ACC.uid, f = fichaDe(u), [st, sc] = estadoDe(u);
@@ -2327,7 +2388,10 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     $("#bMoreBtn").setAttribute("aria-selected", !!enMas);
     $("#bMoreLbl").textContent = enMas ? enMas.textContent.trim() : "Más";
     cerrarMas();
-    document.querySelectorAll("section.view").forEach(s => s.hidden = s.id !== "v-" + t);
+    // Si el perfil no tiene esta pestaña, se muestra "Acceso denegado" en su lugar.
+    const ok = puedeVer(t);
+    document.querySelectorAll("section.view").forEach(s => s.hidden = s.id !== (ok ? "v-" + t : "v-denegado"));
+    if(!ok) renderDenegado(t);
     try{ localStorage.setItem("tab", t) }catch(e){}
     if(aiReady) aiViewChanged();
   }
@@ -2509,7 +2573,7 @@ GROUP BY responsable ORDER BY por_devolver DESC</textarea></div>
     sub("usuarios", r => { S.usuarios = r; cargado("u"); });
     db.collection("altas").onSnapshot(s => { S.altas = s.docs.map(x => ({id:x.id, ...x.data()})); cargado("a"); renderAll(); }, () => cargado("a"));
     db.collection("config").onSnapshot(s => {
-      s.docs.forEach(x => { const v = x.data(); if(x.id === "general") S.cfg = {...CFG0, ...v}; if(x.id === "catalogo" && Array.isArray(v.items)) S.cat = v.items; if(x.id === "fdvPlantillas") S.plant = v.modelos || {}; if(x.id === "record") S.record = v.items || []; if(x.id === "acceso") S.acceso = v; if(x.id === "alertas") S.alertas = {...AL0, ...v}; if(x.id === "series") S.series = {actual: v.actual || SERIE0, lista: Array.isArray(v.lista) ? v.lista : [SERIE0]}; });
+      s.docs.forEach(x => { const v = x.data(); if(x.id === "general") S.cfg = {...CFG0, ...v}; if(x.id === "catalogo" && Array.isArray(v.items)) S.cat = v.items; if(x.id === "fdvPlantillas") S.plant = v.modelos || {}; if(x.id === "record") S.record = v.items || []; if(x.id === "acceso") S.acceso = v; if(x.id === "alertas") S.alertas = {...AL0, ...v}; if(x.id === "series") S.series = {actual: v.actual || SERIE0, lista: Array.isArray(v.lista) ? v.lista : [SERIE0]}; if(x.id === "vistas") S.vistas = v || {}; });
       renderAll();
     }, err);
   });

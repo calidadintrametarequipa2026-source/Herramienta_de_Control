@@ -32,7 +32,7 @@ const BACKUP_DIR = DATA_DIR ? path.join(DATA_DIR, "respaldos") : null;
 const MODS = ["calidad", "fdv", "produccion", "posventa", "pago", "acuerdos", "usuarios"];
 const COL_MOD = { opps: "calidad", observaciones: "calidad", fdv: "fdv", produccion: "produccion", posventa: "posventa", personal: "pago", acuerdos: "acuerdos", usuarios: "usuarios", auditorias: "calidad" };
 // config/series (letra de la serie de OPP del año) solo la cambia el administrador.
-const docMod = (col, id) => col === "config" ? ({ fdvPlantillas: "fdv", record: "produccion", alertas: "calidad", series: "usuarios" }[id] || "pago") : COL_MOD[col];
+const docMod = (col, id) => col === "config" ? ({ fdvPlantillas: "fdv", record: "produccion", alertas: "calidad", series: "usuarios", vistas: "usuarios" }[id] || "pago") : COL_MOD[col];
 const allPerms = v => Object.fromEntries(MODS.map(m => [m, v]));
 
 /* ---------- estructura de la base ----------
@@ -488,11 +488,13 @@ app.post("/api/codigo-recuperacion", soloAdmin, h(async (req, res) => {
    La página pregunta cada pocos segundos (y al volver a la pestaña), así funciona también en la nube. */
 const INTERVALO = EN_NUBE ? 15000 : 3000;
 const preparar = (col, d, admin) => col === "usuarios" ? publico(d, admin) : d;
+// Áreas que ya no se muestran en la página (Posventa tiene teléfonos de clientes): solo las recibe el administrador.
+const SOLO_ADMIN_COLS = new Set(["posventa", "fdv", "produccion", "acuerdos"]);
 app.get("/api/datos", h(async (req, res) => {
   const admin = esAdmin(req.user);
   const [v, docs, privs] = await Promise.all([versionActual(), store.all("SELECT coleccion, id, datos FROM documentos"), store.all("SELECT coleccion, id, datos FROM privados WHERE usuario = ?", [req.user.id])]);
   const datos = Object.fromEntries([...COLS, ...PRIV].map(c => [c, {}]));
-  docs.forEach(r => { if (datos[r.coleccion]) datos[r.coleccion][r.id] = preparar(r.coleccion, JSON.parse(r.datos), admin); });
+  docs.forEach(r => { if (datos[r.coleccion] && (admin || !SOLO_ADMIN_COLS.has(r.coleccion))) datos[r.coleccion][r.id] = preparar(r.coleccion, JSON.parse(r.datos), admin); });
   privs.forEach(r => { if (datos[r.coleccion]) datos[r.coleccion][r.id] = JSON.parse(r.datos); });
   res.set("Cache-Control", "no-store").json({ v, datos, intervalo: INTERVALO });
 }));
@@ -502,7 +504,7 @@ app.get("/api/cambios", h(async (req, res) => {
   if (v === desde) return res.json({ v, cambios: [] });
   if (v < desde || v - desde > 500) return res.json({ v, recargar: true });
   const lista = await store.all("SELECT DISTINCT coleccion, id, usuario FROM cambios WHERE n > ? AND n <= ? AND (usuario IS NULL OR usuario = ?)", [desde, v, req.user.id]);
-  const comp = lista.filter(x => !x.usuario), prv = lista.filter(x => x.usuario), admin = esAdmin(req.user);
+  const admin = esAdmin(req.user), comp = lista.filter(x => !x.usuario && (admin || !SOLO_ADMIN_COLS.has(x.coleccion))), prv = lista.filter(x => x.usuario);
   const leer = async (tabla, xs, extra = "", args = []) => {
     if (!xs.length) return new Map();
     const rows = await store.all(`SELECT coleccion, id, datos FROM ${tabla} WHERE ${extra}(coleccion || '/' || id) IN (${xs.map(() => "?").join(",")})`, [...args, ...xs.map(x => x.coleccion + "/" + x.id)]);
